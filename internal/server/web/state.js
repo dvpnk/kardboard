@@ -26,7 +26,6 @@ export const state = {
   tags: [],             // show only cards with one of these tags; empty = all
   values: {},           // per enum field, show only cards with one of these values, e.g. { size: ["S", "M"] }
   filter: "",
-  expanded: new Set(),  // columns shown in full, as "boardKey/columnId"
   open: null,           // { board, id, detail, log } of the card in the side panel
   notice: null,         // { text, retry } shown at the bottom: an error, or a refusal that can be forced
   menu: null,           // which menu of the top bar is open: "projects", "filters", "settings" or none
@@ -56,7 +55,6 @@ export function applyTheme() {
   else document.documentElement.dataset.theme = state.theme;
 }
 
-export const COLLAPSE_AFTER = 8;
 const PALETTE = ["#2f9e44", "#7950f2", "#e8590c", "#1c7ed6", "#c2255c", "#0c8599", "#e67700", "#5c7cfa"];
 
 // A board keeps its colour as long as the set of boards does not change.

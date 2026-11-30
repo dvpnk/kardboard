@@ -4,7 +4,7 @@
 
 import { html, cls, useState, useEffect } from "./preact.js";
 import { t, day, lasting, moment } from "./texts.js";
-import { state, refresh, visibleBoards, people, me, isMe, isAgent, levelOf, personOf, personName, isLate, matches, activeFilters, colourOf, COLLAPSE_AFTER } from "./state.js";
+import { state, refresh, visibleBoards, people, me, isMe, isAgent, levelOf, personOf, personName, isLate, matches, activeFilters, colourOf } from "./state.js";
 import { act, attach, openCard } from "./api.js";
 import { Icon, Dot, Who, code } from "./parts.js";
 
@@ -43,7 +43,7 @@ function Lane({ board }) {
     };
     const tool = col.done && board.writable && all.length > 0 && html`<button type="button" class="col-tool"
       aria-label=${t.archiveAll} title=${t.archiveAll} onClick=${ask}><${Icon} name="archived" /></button>`;
-    return html`<${Column} key=${key} id=${key} title=${col.title} count=${count} doing=${col.doing} tool=${tool}
+    return html`<${Column} key=${key} title=${col.title} count=${count} doing=${col.doing} tool=${tool}
       cards=${shown.map((c) => html`<${Card} key=${c.id} card=${c} board=${board} done=${col.done} doing=${col.doing} />`)}
       target=${() => (state.drag?.board.key === board.key ? col : null)} />`;
   })}</div></section>`;
@@ -65,7 +65,7 @@ function Overview({ boards }) {
   const target = (kind) => () =>
     kind === "open" ? null : state.drag?.board.columns.find((c) => (kind === "done" ? c.done : c.doing)) ?? null;
   return html`<div class="cols">${Object.entries(groups).map(([kind, entries]) => html`
-    <${Column} key=${kind} id=${"overview/" + kind} title=${t[kind]} count=${String(entries.length)} doing=${kind === "doing"}
+    <${Column} key=${kind} title=${t[kind]} count=${String(entries.length)} doing=${kind === "doing"}
       cards=${entries.map(({ card, board }) => html`<${Card} key=${board.key + "/" + card.id} card=${card} board=${board} done=${kind === "done"} doing=${kind === "doing"} project />`)}
       target=${target(kind)} />`)}</div>`;
 }
@@ -89,13 +89,9 @@ function endDrag() {
 
 // Column draws one column. target returns the board column that a card
 // dropped here goes to, for the card being dragged right now.
-function Column({ id, title, count, cards, target, doing = false, tool = null }) {
+function Column({ title, count, cards, target, doing = false, tool = null }) {
   const [over, setOver] = useState(false);
   useEffect(() => { if (!state.drag) setOver(false); }, [state.drag]);
-  const full = state.expanded.has(id);
-  const shown = full ? cards : cards.slice(0, COLLAPSE_AFTER);
-  const rest = cards.length - shown.length;
-  const toggle = () => { full ? state.expanded.delete(id) : state.expanded.add(id); refresh(); };
 
   const dragOver = (e) => {
     if (!dropAction(target())) return;
@@ -118,9 +114,7 @@ function Column({ id, title, count, cards, target, doing = false, tool = null })
     <div class="col-head"><span>${title}</span>${tool}<span>${count}</span></div>
     <div class="col-body">
       ${cards.length === 0 && html`<p class="col-none">${state.filter || activeFilters() > 0 ? t.noMatch : t.none}</p>`}
-      ${shown}
-      ${rest > 0 && html`<button class="col-more" type="button" onClick=${toggle}>${"+ " + t.more(rest)}</button>`}
-      ${full && cards.length > COLLAPSE_AFTER && html`<button class="col-more" type="button" onClick=${toggle}>${t.less}</button>`}
+      ${cards}
     </div>
   </div>`;
 }

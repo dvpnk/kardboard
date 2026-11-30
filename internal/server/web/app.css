@@ -180,7 +180,7 @@ button { cursor: pointer; }
    label, not of a sentence. Fields one types into, and values like names
    and tags, keep their own case. */
 .menu-button, .act-button, .act-select, .notice-button, .field-button,
-.settings-segments button, .col-head, .col-more {
+.settings-segments button, .col-head {
   font: 500 11px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase;
 }
 .menu-button:hover, .menu-button.is-open, .panel-close:hover,
@@ -531,11 +531,6 @@ button { cursor: pointer; }
 .col-tool .ic { margin-top: 0; }
 .col-tool:hover { color: var(--text); background: var(--hover); }
 .col-none { font: 12px var(--mono); color: var(--faint); margin: 0; padding: 16px; }
-.col-more {
-  width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line-soft); text-align: left;
-  padding: 14px 16px; color: var(--dim);
-}
-.col-more:hover { color: var(--text); background: var(--hover); }
 
 /* ── Card ────────────────────────────────────────────────────────────────── */
 
