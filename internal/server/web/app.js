@@ -9,13 +9,14 @@
 //   api.js     loading, following changes, actions
 //   top.js     the top bar and its menus
 //   board.js   columns, cards, dragging, the card menu
-//   panels.js  the panel on the right and the notice
+//   panels.js  the panel on the right (a card, the history, the archive,
+//              what is wrong) and the notice
 //
 // CSS classes start with the name of their part (top-, menu-, filter-,
-// proj-, settings-, col-, card-, cmenu-, panel-, detail-, act-, hist-,
-// issues-, notice-), so two parts cannot share a name by accident. States
-// are is-open, is-on and so on, and are only styled together with such a
-// class.
+// proj-, settings-, col-, card-, cmenu-, panel-, detail-, act-, file-,
+// talk-, hist-, arch-, issues-, notice-), so two parts cannot share a name by
+// accident. States are is-open, is-on and so on, and are only styled
+// together with such a class.
 
 import { html, cls, render, useReducer } from "./preact.js";
 import { state, refresh, onRefresh, applyTheme, openFilters } from "./state.js";
@@ -23,7 +24,7 @@ import { load, follow } from "./api.js";
 import { Brand } from "./parts.js";
 import { TopBar } from "./top.js";
 import { Main, CardMenu } from "./board.js";
-import { Detail, History, Problems, Notice } from "./panels.js";
+import { Detail, History, Archive, Problems, Notice } from "./panels.js";
 
 function App() {
   const [, tick] = useReducer((n) => n + 1, 0);
@@ -34,6 +35,7 @@ function App() {
       <main class="shell-main">${state.error && html`<div class="main-error">${state.error}</div>`}</main>`;
   }
   const panel = state.history ? html`<${History} />`
+    : state.archive ? html`<${Archive} />`
     : state.problems ? html`<${Problems} />`
     : state.open?.detail ? html`<${Detail} />` : null;
   // The room to move a card out from under the panel goes with the panel.
@@ -64,8 +66,8 @@ const onControl = (e) => within(e, "card") ||
 document.addEventListener("click", (e) => {
   if (state.menu && !within(e, "menu-wrap")) { state.menu = null; refresh(); }
   if (state.cardMenu && !within(e, "cmenu", "card-dots")) { state.cardMenu = null; refresh(); }
-  if (within(e, "shell-main") && !onControl(e) && !state.edit && (state.open || state.history || state.problems)) {
-    state.open = null; state.history = null; state.problems = false;
+  if (within(e, "shell-main") && !onControl(e) && !state.edit && (state.open || state.history || state.archive || state.problems)) {
+    state.open = null; state.history = null; state.archive = null; state.problems = false;
     refresh();
   }
 });
@@ -81,6 +83,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && state.menu) { state.menu = null; refresh(); return; }
   if (e.key === "Escape" && state.edit) { state.edit = null; refresh(); return; }
   if (e.key === "Escape" && state.history) { state.history = null; refresh(); return; }
+  if (e.key === "Escape" && state.archive) { state.archive = null; refresh(); return; }
   if (e.key === "Escape" && state.problems) { state.problems = false; refresh(); return; }
   if (e.key === "Escape" && state.open) { state.open = null; refresh(); }
   if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {

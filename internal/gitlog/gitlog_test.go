@@ -282,3 +282,65 @@ func TestParseIgnoresWhatItDoesNotKnow(t *testing.T) {
 		t.Errorf("entries = %+v", entries)
 	}
 }
+
+// A card that goes into the archive and comes back reads as archived and
+// restored, not as removed and added, and its own history follows it.
+func TestArchiveAndRestore(t *testing.T) {
+	r := newRepo(t)
+	r.write("board/done/a.md", card("A"))
+	r.write("board/activity/a.md", "a comment\n")
+	r.commit("anlegen")
+	r.move("board/done/a.md", "board/archive/2026-11/a/card.md")
+	r.move("board/activity/a.md", "board/archive/2026-11/a/activity.md")
+	r.commit("archive a")
+	r.move("board/archive/2026-11/a/card.md", "board/backlog/a.md")
+	r.move("board/archive/2026-11/a/activity.md", "board/activity/a.md")
+	r.commit("restore a")
+	r.move("board/backlog/a.md", "board/archive/2026-12/a/card.md")
+	r.commit("archive a again")
+
+	log := Read(context.Background(), r.dir, columns, "", 50)
+	want := []string{
+		"archive a again: archived a backlog>",
+		"restore a: other activity/a.md, restored a >backlog",
+		"archive a: other archive/2026-11/a/activity.md, archived a done>",
+		"anlegen: other activity/a.md, added a >done",
+	}
+	if got := show(log.Entries); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("history:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+
+	// The card's own history, read from where it is now, goes back through
+	// the archive.
+	log = Read(context.Background(), r.dir, columns, "archive/2026-12/a/card.md", 50)
+	want = []string{
+		"archive a again: archived a backlog>",
+		"restore a: restored a >backlog",
+		"archive a: archived a done>",
+		"anlegen: added a >done",
+	}
+	if got := show(log.Entries); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("card history:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestArchivedPath(t *testing.T) {
+	tests := []struct {
+		path string
+		id   string
+		ok   bool
+	}{
+		{"archive/2026-11/a/card.md", "a", true},
+		{"archive/2026-11/a/activity.md", "", false},
+		{"archive/2026-11/a/files/card.md", "", false},
+		{"archive/2026-11/.a/card.md", "", false},
+		{"archive/a/card.md", "", false},
+		{"backlog/a.md", "", false},
+	}
+	for _, tt := range tests {
+		id, ok := archived(tt.path)
+		if id != tt.id || ok != tt.ok {
+			t.Errorf("archived(%q) = %q, %v", tt.path, id, ok)
+		}
+	}
+}

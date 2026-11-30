@@ -1,5 +1,6 @@
 // Package gitlog reads the Git history of a board and says what each commit
-// did to the cards: added one, moved one to another column, changed one.
+// did to the cards: added one, moved one to another column, changed one,
+// archived one or brought one back.
 //
 // It reads what the commits contain, not what their messages say. A card
 // that Git records as renamed from backlog/ to done/ was moved, whoever
@@ -24,7 +25,11 @@ const (
 	KindEdited  = "edited"  // the card's content changed
 	KindRenamed = "renamed" // the card's file name changed
 	KindRemoved = "removed" // the card went away
-	KindOther   = "other"   // a file that is not a card, e.g. board.yaml
+	// The card went into the archive, as archive/<month>/<card>/card.md.
+	KindArchived = "archived"
+	// The card came back from the archive to a column.
+	KindRestored = "restored"
+	KindOther    = "other" // a file that is not a card, e.g. board.yaml
 )
 
 // Change is what one commit did to one file.
@@ -34,8 +39,9 @@ type Change struct {
 	Card string `json:"card,omitempty"`
 	// Path is the file's path after the change, relative to the board.
 	Path string `json:"path"`
-	// From and To are column ids. A moved card has both, an added card only
-	// To, a removed card only From; an edited or renamed card has To.
+	// From and To are column ids. A moved card has both, an added or
+	// restored card only To, a removed or archived card only From; an
+	// edited or renamed card has To.
 	From string `json:"from,omitempty"`
 	To   string `json:"to,omitempty"`
 	// Was is the previous id of a card whose file name changed.
@@ -165,6 +171,20 @@ func place(path string, columns []string) (column, id string, ok bool) {
 	return parts[0], strings.TrimSuffix(file, ".md"), true
 }
 
+// archiveDir is the directory of the archive next to the columns; see
+// board.ArchiveDir. It cannot be a column.
+const archiveDir = "archive"
+
+// archived tells whether a path is a card in the archive, as
+// archive/<month>/<card>/card.md, and if so which card.
+func archived(path string) (id string, ok bool) {
+	parts := strings.Split(path, "/")
+	if len(parts) != 4 || parts[0] != archiveDir || parts[3] != "card.md" || parts[2] == "" || strings.HasPrefix(parts[2], ".") {
+		return "", false
+	}
+	return parts[2], true
+}
+
 // change turns one line of `git log --name-status` into a Change.
 func change(fields []string, columns []string) (Change, bool) {
 	if len(fields) < 2 || fields[0] == "" {
@@ -190,6 +210,16 @@ func change(fields []string, columns []string) (Change, bool) {
 		}
 		oldCol, oldID, wasCard := place(fields[1], columns)
 		edited := status[1:] != "100" // the similarity: 100 means identical content
+		if id, ok := archived(path); ok && wasCard && status[0] == 'R' {
+			return Change{Kind: KindArchived, Card: id, Path: path, From: oldCol, Edited: edited}, true
+		}
+		if oldID, ok := archived(fields[1]); ok && isCard && status[0] == 'R' {
+			c := Change{Kind: KindRestored, Card: id, Path: path, To: col, Edited: edited}
+			if oldID != id {
+				c.Was = oldID
+			}
+			return c, true
+		}
 		switch {
 		case isCard && wasCard && oldCol != col:
 			c := Change{Kind: KindMoved, Card: id, Path: path, From: oldCol, To: col, Edited: edited}

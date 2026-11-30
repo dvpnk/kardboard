@@ -46,6 +46,9 @@ func (b *Board) one(id string) (*Card, error) {
 	}
 	switch len(found) {
 	case 0:
+		if a, ok := b.Archived(id); ok {
+			return nil, fmt.Errorf("card %s is in the archive (%s); `kard restore %s` brings it back", id, a.Path, id)
+		}
 		return nil, fmt.Errorf("no card %q on board %s", id, b.Config.ID)
 	case 1:
 		return found[0], nil
@@ -343,8 +346,8 @@ func (b *Board) New(title string, opt NewOptions) (*Card, error) {
 	if !slugRe.MatchString(id) || len(id) > maxIDLength {
 		return nil, fmt.Errorf("%q is not a valid card id (a-z, 0-9, -, at most %d characters)", id, maxIDLength)
 	}
-	if existing, ok := b.Card(id); ok {
-		return nil, fmt.Errorf("card %q already exists at %s, choose another name with --id", id, existing.Path)
+	if where, ok := b.taken(id); ok {
+		return nil, fmt.Errorf("card %q already exists at %s, choose another name with --id", id, where)
 	}
 
 	columnID := opt.Column

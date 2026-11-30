@@ -35,12 +35,22 @@ board/                         any name
   working_on/
     login-fails-with-umlauts.md
   done/
+  activity/                    what was said about the cards
+    export-as-pdf.md
+  files/                       what is attached to the cards
+    export-as-pdf/
+      screenshot.png
+  archive/                     finished cards, out of the way
+    2026-11/
+      set-up-project/
   reference/                   not a column: ignored
 ```
 
 - Columns are the directories that `board.yaml` names under `columns`.
-  kardboard ignores all other directories and files in the board. That is
-  where attachments can go.
+- Three directories next to the columns have a meaning of their own:
+  `activity` ([Activity](#activity)), `files` ([Files](#files)) and
+  `archive` ([Archive](#archive)). None of them can be a column.
+- kardboard ignores all other directories and files in the board.
 - A card is a `.md` file directly in a column directory.
 - Subdirectories in a column are ignored (see open questions).
 - Hidden files (`.gitkeep`, `.DS_Store`) are ignored.
@@ -94,6 +104,8 @@ fields:
 | `sync` | no | `none` (default), `commit` or `push`, see [Git](#git) |
 | `columns` | yes | Columns in display order, at least one |
 | `fields` | no | Fields that cards may carry in their header |
+| `agents` | no | The names that are coding agents, written like any `person`, see [Agents](#agents) |
+| `agent` | no | `prompt`: what every agent is told about the project, see [Agents](#agents) |
 
 Keys of a column:
 
@@ -104,6 +116,7 @@ Keys of a column:
 | `doing` | no | `true`: This is where the work in progress is. Target of `kard take` |
 | `done` | no | `true`: Cards here count as done. Target of `kard done` |
 | `limit` | no | Maximum number of cards in the column. Going over it is a warning |
+| `agent` | no | Agents work cards in this column. `next` (required): the column a card goes to when the agent is done here. `prompt`: what a card in this column asks of an agent. See [Agents](#agents) |
 
 Unknown keys in `board.yaml` are an error.
 
@@ -223,6 +236,152 @@ card in the board with the `id` `atlas`. References in the same board must
 resolve. kardboard checks references into another board only if that board is
 registered on the machine, and reports a warning otherwise.
 
+## Activity
+
+What is said about a card is its activity: comments and questions, in
+`activity/<card>.md`.
+
+```markdown
+## 2026-11-27T14:15:09Z · vps-1 · question to arnold@example.com
+Should the export keep the old CSV columns?
+
+## 2026-11-27T14:31:40Z · arnold@example.com · comment
+Yes, keep them.
+```
+
+- **Entries are only added, never changed**, and only by `kard`:
+  `kard comment` and `kard ask`.
+- **The card's file stays untouched.** Someone editing the text and someone
+  commenting at the same moment do not get in each other's way. A comment
+  changes nothing about the card, so anyone may comment on any card,
+  without `--force`.
+- **Head:** `## <time> · <person> · <kind>`. The time is UTC to the second,
+  the person a value of type `person`, the kind `comment` or `question`.
+- **A question may be for someone:** `question to <person>, <person>`.
+  `kard ask --to` takes a person as `kard assign` does (see
+  [People](#people)) and writes what that resolves to, so the file says
+  exactly who is meant. Without `--to` the question is for whoever sees it.
+- **Text:** free Markdown up to the next head. It must not be empty. A line
+  of it that would read as a head, `## ` followed by a date, is written
+  with a backslash in front.
+- **The file follows the card** when it is renamed or archived.
+
+## Files
+
+A card can have files: screenshots, logs, anything. They lie in
+`files/<card>/`.
+
+- **Whatever lies in that folder belongs to the card.** Nothing in the card
+  has to name it. Hidden files and folders inside it are ignored.
+- **`kard attach`** copies files there, **`kard detach`** removes them. The
+  card's file stays untouched, and anyone may attach to any card. Taking
+  something off someone else's card needs `--force`, as any change of it.
+- **A file never replaces one of the same name.**
+- **To show a file in a text**, in the card or in a comment, link it as
+  `../files/<card>/<name>`: `![The button](../files/export-as-pdf/screenshot.png)`.
+  The path is the same in every column, because every column is one level
+  deep, so a card that moves keeps its pictures. `kard show --json` gives
+  it ready to use, as `link`.
+- **A board is a Git repository**, which keeps every version of every
+  file. So a file over 5 MB needs `--force`.
+- **The folder follows the card** when it is renamed or archived. Links in
+  texts are not rewritten.
+
+## Archive
+
+A board that is used fills its last column. Finished cards can be moved out
+of the way, each into a folder of its own with everything that belongs to
+it:
+
+```
+archive/
+  2026-11/
+    set-up-project/
+      card.md          the card
+      activity.md      what was said about it
+      files/           what was attached to it
+```
+
+- **Nothing is archived by itself.** `kard archive` takes every card in a
+  column with `done`, `kard archive <card>…` only those named.
+- **The month is the one you archive in**, as `YYYY-MM`. What is archived
+  later in the same month goes into the same folder.
+- **Only finished cards**, whoever they belong to. Archiving changes
+  nothing about a card and takes it from nobody, so it needs no `--force`.
+- **An archived card is off the board.** It is not listed, not checked by
+  `kard lint`, and no command changes it. `kard restore` brings it back,
+  to the first column with `done` or to the one named.
+- **Its name stays taken**, and a reference to it still resolves, to a card
+  that is done. Both hold for as long as its folder is there.
+- **It can still be read:** `kard show <card>` and `kard list --archived`.
+- **Throwing away is done by hand:** delete the folder of a month. `kard`
+  has no command for it. `kard lint` then reports the references to what
+  is gone.
+- **Links to the card's files** in its text point to `../files/<card>/`,
+  where they no longer are. The text is not rewritten, so they work again
+  after `kard restore`.
+
+An archive does not make the repository smaller: Git keeps every version of
+every file, deleted ones too.
+
+## Agents
+
+A board can name coding agents and say what each column asks of them.
+kardboard is the board they work through, not what starts them: it runs no
+agent and watches none. [agents.md](agents.md) describes the idea and how
+to set one up.
+
+```yaml
+agents: [vps-1, laptop]
+
+agent:
+  prompt: |
+    This project is the customer portal. Read CLAUDE.md first.
+
+columns:
+  - id: planning
+    agent:
+      next: plan_review
+      prompt: |
+        Write a plan into the card. Change nothing in the project.
+  - id: plan_review
+```
+
+- **`agents`** names the people that are agents. A name that is no
+  `person` and a duplicate name are errors. If `assignee` has `values`,
+  every agent must be among them.
+- **`agent` on a column** says that agents work cards there. A column
+  without it belongs to people.
+- **`agent.next` is required** with `agent`, names another column of the
+  board, and is where the agent moves the card when it is done.
+- **`kard` hands the prompts out and enforces nothing.** They are in
+  `kard show --json` under `agent`: `prompt` (the board's), `column_prompt`
+  and `next`. What an agent may do on its machine is set where it is
+  started.
+
+### The state of a card
+
+Nothing stores a state. It follows from the files. The first row that fits
+applies:
+
+| State | When |
+|---|---|
+| `waiting` | an agent asked a question, and no person has written in the activity since |
+| `queued` | the card is assigned to an agent, its column has `agent`, and every card under `depends_on` is done or in the archive |
+| none | anything else |
+
+- **A person** is anyone who is not under `agents`.
+- **Any person's entry ends the waiting**, not only one by those the
+  question was for.
+- **`waiting_for`** goes with `waiting` when the question named someone.
+  Nobody is guessed.
+- **An agent's work in a column ends in one of two ways:** it moves the
+  card to `next`, or it asks. A card it leaves where it is stays `queued`.
+- A card on another board under `depends_on` does not hold a card back; one
+  that does not exist does.
+
+`kard list --json` and `kard show --json` carry `state` and `waiting_for`.
+
 ## Lint rules
 
 `kard lint` checks a board and exits with code 1 if there is an error. This
@@ -240,9 +399,12 @@ Errors:
 | E06 | A field required by the card's column is missing |
 | E07 | Title line `# …` is missing or does not come first |
 | E08 | File name is not a valid short name |
-| E09 | The same file name occurs more than once in the board |
+| E09 | The same file name occurs more than once in the board, the archive included |
 | E10 | Reference to a card that does not exist in the board |
 | E11 | Git tracks a file from `.kard/`, see [People](#people) |
+| E12 | An activity file without a card |
+| E13 | An activity file that breaks its format, see [Activity](#activity) |
+| E14 | Files of a card that does not exist |
 
 Warnings:
 
@@ -251,7 +413,8 @@ Warnings:
 | W01 | Reference into a board that is not registered |
 | W02 | `limit` of a column exceeded |
 
-A faulty card is shown everywhere and marked as faulty, never hidden.
+A faulty card is shown everywhere and marked as faulty, never hidden. Cards
+in the archive are not checked: the rules of today are not theirs.
 
 From `board.yaml`, `kard schema` generates a JSON Schema (draft 2020-12) for
 the card header. With it, editors and other tools check what `kard` checks:
@@ -278,15 +441,18 @@ For `commit` and `push` the board must be in a Git repository, and for `push`
 the branch also needs an upstream. If any of this is missing, `kard` refuses
 every change and says what is missing.
 
-**One commit per action.** It contains exactly the one card, even if other
-things in the repository are changed or staged; those stay untouched. Only
-`kard rename` adds the cards whose references it updates. Where there is
+**One commit per action.** It contains exactly what the action touches: the
+one card, or its activity, or its files, even if other things in the
+repository are changed or staged; those stay untouched. `kard rename` adds
+the cards whose references it updates, and `kard rename`, `kard archive`
+and `kard restore` take the card's activity and files along. Where there is
 nothing to change, no commit is made. If the commit fails, for example
-because of a hook, the card is left as it was.
+because of a hook, everything is left as it was.
 
 **`kard` does not change cards with uncommitted changes.** Otherwise they
 would end up in the action's commit and be lost in a conflict with it. Commit
-first, then move. This also applies to cards that Git does not know yet.
+first, then move. This also applies to cards that Git does not know yet, and
+to a card's activity and files.
 
 Commit messages have a fixed form, so that `git log` is the board's record:
 
@@ -297,7 +463,16 @@ unassign export-as-pdf
 edit export-as-pdf
 new export-as-pdf
 rename print-templates -> pdf-templates
+comment export-as-pdf
+ask export-as-pdf
+attach export-as-pdf: screenshot.png
+detach export-as-pdf: screenshot.png
+archive set-up-project
+restore set-up-project
 ```
+
+`kard archive` with several cards writes `archive 3 cards` and names them
+below.
 
 `edit` stands for any change to fields other than `assignee` and to the text. If
 an action does several things, such as `kard take` (move and assign), the
@@ -314,6 +489,11 @@ With `push`, every action runs like this:
    `kard` takes back its own commit, takes over the other state and reports
    where the card is now. Git merges changes at different places of the same
    card, such as a move here and an assignment there.
+5. An entry in an activity is never lost to such a conflict. Entries are
+   only added, so `kard` takes over the others' entries and adds its own
+   below them. Only if the card itself is gone meanwhile is the entry taken
+   back. Two files of the same name attached to one card at the same time
+   are a conflict as in step 4.
 
 If the commit succeeds but the push does not, the change stays as a commit on
 the machine. `kard` reports this and exits with code 1; `kard sync` does the
@@ -452,7 +632,8 @@ The command is called `kard`. Without further arguments it works on the board
 you are in: kardboard looks for a `board.yaml` from the current directory
 upwards and then in the subdirectories of the Git repo. If there are several
 boards, you have to pick one. `-C <dir>` names the board directory directly,
-`-b <id>` picks a registered board. With `--all`, `kard lint` and `kard list`
+`-b <id>` picks a registered board, and `KARD_BOARD` names the directory
+where neither is given. With `--all`, `kard lint` and `kard list`
 take all boards that `kard boards` shows, plus the one you are in. They show
 them one after the other, each under its name; `kard lint --all` adds up at
 the end and exits with code 1 if there is an error anywhere or a board cannot
@@ -472,8 +653,9 @@ Reading cards:
 
 | Command | Effect |
 |---|---|
-| `kard list [column] [--mine] [--all]` | lists cards, with `--mine` only your own, from every column, with `--all` from all known boards |
-| `kard show <card>` | shows one card |
+| `kard list [column] [--mine] [--state state] [--all]` | lists cards, with `--mine` only your own, from every column, with `--state` only those that are `queued` or `waiting`, with `--all` from all known boards |
+| `kard list --archived` | lists the cards in the archive, by month. It goes with no column and no other filter |
+| `kard show <card>` | shows one card with its files and its activity, a card in the archive too |
 | `kard log [card] [-n number]` | shows which commits changed the board or one card, newest first, 20 by default |
 
 Changing cards:
@@ -489,6 +671,22 @@ Changing cards:
 | `kard set <card> field=value …` | stays | stays | changes fields in the header, `field=` removes one |
 | `kard edit <card> [--file file] [--base sum]` | stays | as changed in the editor | opens the card in the editor, with `--file` without one, and saves it as one change, see below |
 | `kard rename <card> <new>` | stays | stays | renames and updates references, see below |
+
+Talking on a card and its files:
+
+| Command | Effect |
+|---|---|
+| `kard comment [card] [text] [--text file]` | adds a comment to the card's activity |
+| `kard ask [card] [question] [--to person…] [--text file]` | asks a question, for the people named or for whoever sees it |
+| `kard attach <card> <file>… [--force]` | attaches files to the card, with `--force` also one over 5 MB |
+| `kard detach <card> <file>… [--force]` | removes files from the card, with `--force` also from someone else's |
+
+The archive:
+
+| Command | Effect |
+|---|---|
+| `kard archive [card…]` | moves every finished card into the archive, or the finished cards named |
+| `kard restore <card> [column]` | brings an archived card back, to the first column with `done` or the one named |
 
 Machine:
 
@@ -533,6 +731,18 @@ On `kard rename`:
 - **One commit.** On boards with `sync: commit` or `push` it contains the card
   and every card whose reference was updated. None of them may have
   uncommitted changes.
+
+On `kard comment` and `kard ask`:
+
+- **The text** comes after the card, or with `--text` from a file or, with
+  `-`, from stdin.
+- **Without a card, `KARD_CARD` names it.** A card given on the command
+  line wins. Whoever starts an agent sets `KARD_CARD`, `KARD_BOARD` and
+  `KARDBOARD_USER`, so the agent's calls need no names.
+- **`kard` must know who writes**, as for `kard take`. A card assigned to
+  someone else needs no `--force`.
+- **`--to`** may be repeated or hold several names separated by commas. A
+  name that fits several people is an error, as with `kard assign`.
 
 On `kard init`:
 
@@ -606,7 +816,10 @@ For all commands:
 
 - Reading commands know `--json`, for scripts and agents. A field of type
   `person` is always a list there, even with a single name.
-  `kard show --json` also gives the fingerprint of the file (`sum`).
+  `kard show --json` also gives the fingerprint of the file (`sum`), the
+  card's `state` and `waiting_for`, its `activity` and its `files`, under
+  `agent` what its column asks of an agent, and `archived` with the month
+  if the card is in the archive.
 - With `--json` an error is one object on stderr: `error` (the reason),
   `kind` (`refused`, `conflict`, `not_pushed`, `stale`, `ambiguous` or
   `usage`) and `force` if `--force` would do it anyway. With `ambiguous`,
@@ -688,6 +901,23 @@ If you are in a board, it is included, even if it is not registered.
   board, also with `sync: none`. A board without a repository has no history,
   and the page says so. `kard log` shows the same history in the terminal,
   one line per commit.
+- **State at a glance.** A card in its column carries its state as one
+  mark; `waiting` is the one thing highlighted. "Waiting for me", next to
+  "Only mine", shows the cards whose open question names you. The monogram
+  of an agent has a dashed line, so agents are told apart from people.
+- **Talking on a card.** The card view shows the activity below the text,
+  with a field to comment or to ask, a question optionally for people
+  named. Both are the commands of the same name.
+- **Files.** The card view lists the card's files and shows pictures.
+  Dropping a file onto the card or picking one attaches it, and a file can
+  be taken off again. Pictures linked from `files/` are shown in a card's
+  text and in comments.
+- **The archive.** The menu opens the archive of the shown boards, by
+  month, newest first. An archived card opens read only, with its text,
+  files and activity, and "Restore" brings it back. A finished card has
+  "Archive" in its panel, a column with `done` "Archive all", which asks
+  first. All three are the commands of the same name. The history names a
+  card as archived and restored.
 - **Errors stay visible.** A faulty card is marked and shows its violations,
   an unusable board shows the reason.
 - **No requests to the outside.** Everything the page needs is in the
@@ -844,3 +1074,10 @@ like this:
   the rule for other people's cards has no exception.
 - **Limit per person.** `limit` counts the cards of the column, not those of a
   person.
+- **Agents assigning cards to agents.** Not at first: agents create cards,
+  a person assigns them.
+- **A pull request as a field.** Today a comment names it. A field comes
+  when the page should link it.
+- **Archiving only what is old.** `kard archive` takes everything that is
+  done. A limit such as "done for 30 days" would need the day a card was
+  finished, which is in Git.

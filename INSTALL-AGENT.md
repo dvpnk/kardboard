@@ -185,8 +185,9 @@ Planning lives in a kard board, id `myproject`, at `../myproject-board`.
 Change cards only with `kard`, never by editing their files, so the board's
 rules apply and every change is recorded. From anywhere: `kard list -b
 myproject`, `kard show <card> -b myproject --json`, `kard take <card> -b
-myproject`, `kard done <card> -b myproject`. `kard <command> --help`
-explains each command.
+myproject`, `kard done <card> -b myproject`. To say something about a
+card, `kard comment <card> "…" -b myproject`; to ask, `kard ask <card> "…"
+-b myproject`. `kard <command> --help` explains each command.
 ```
 
 If the agent supports skills, the [kard skill](skills/kard/SKILL.md)
@@ -197,11 +198,51 @@ mkdir -p ~/.claude/skills/kard
 curl -fsSL -o ~/.claude/skills/kard/SKILL.md https://raw.githubusercontent.com/dvpnk/kardboard/main/skills/kard/SKILL.md
 ```
 
-## 9. Report
+## 9. Only if the person asks: agents that work cards
+
+Skip this step unless the person wants coding agents to work cards on
+their own. It changes `board.yaml`, so show them what you will write
+before you write it.
+
+Ask for the agent's name, a short name such as `vps-1`, and which columns
+it should work in. Then add to `board.yaml`:
+
+```yaml
+agents: [vps-1]
+
+agent:
+  prompt: |
+    What every agent should know about the project and its rules.
+
+columns:
+  - id: planning
+    agent:
+      next: plan_review
+      prompt: |
+        What a card in this column asks of the agent.
+  - id: plan_review
+```
+
+`next` is required: it is the column the agent moves a card to when it is
+done there, and it must be another column of the board. Take the wording
+of the prompts from the person; do not invent rules for their project.
+Check the result with `kard lint -b myproject`.
+
+A card assigned to the agent in such a column is then its turn:
+`kard list --state queued --mine -b myproject` lists them for whoever runs
+as `KARDBOARD_USER=vps-1`. kard starts no agent itself.
+[examples/agent/work-cards.sh](examples/agent/work-cards.sh) is a loop to
+copy for that, and [docs/agents.md](docs/agents.md) explains the rest.
+Agents on another machine need the board in a repository of its own with
+`sync: push`.
+
+## 10. Report
 
 Tell the person:
 
 - which version is installed, and where;
 - where the board is, its id, and how it syncs;
 - what changed outside the project, such as the shell file;
-- that `kard ui` shows all boards in the browser.
+- that `kard ui` shows all boards in the browser;
+- if you set up agents: their names, the columns they work in, and that
+  something has to start them.

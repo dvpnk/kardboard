@@ -4,8 +4,8 @@
 
 import { html, cls, useState, useEffect } from "./preact.js";
 import { t, day } from "./texts.js";
-import { state, refresh, visibleBoards, people, me, isMe, personOf, isLate, matches, activeFilters, colourOf, COLLAPSE_AFTER } from "./state.js";
-import { act, openCard } from "./api.js";
+import { state, refresh, visibleBoards, people, me, isMe, isAgent, personOf, personName, isLate, matches, activeFilters, colourOf, COLLAPSE_AFTER } from "./state.js";
+import { act, attach, openCard } from "./api.js";
 import { Icon, Dot, Who, code } from "./parts.js";
 
 export function Main() {
@@ -30,7 +30,20 @@ function Lane({ board }) {
       ? html`<span class=${over ? "col-over" : ""}>${t.limit(all.length, col.limit)}</span>`
       : String(shown.length);
     const key = `${board.key}/${col.id}`;
-    return html`<${Column} key=${key} id=${key} title=${col.title} count=${count} doing=${col.doing}
+    // A column of finished cards can be cleared into the archive, after
+    // asking: all its cards, also those the filter hides, like kard
+    // archive with their names.
+    const ask = () => {
+      state.notice = {
+        text: t.archiveAsk(all.length, col.title), label: t.archive, ask: true,
+        retry: () => act(board, "", "archive", { cards: all.map((c) => c.id) }, false,
+          (answer) => { if (!answer.cards?.length) state.notice = { text: t.nothingToArchive, retry: null }; }),
+      };
+      refresh();
+    };
+    const tool = col.done && board.writable && all.length > 0 && html`<button type="button" class="col-tool"
+      aria-label=${t.archiveAll} title=${t.archiveAll} onClick=${ask}><${Icon} name="archived" /></button>`;
+    return html`<${Column} key=${key} id=${key} title=${col.title} count=${count} doing=${col.doing} tool=${tool}
       cards=${shown.map((c) => html`<${Card} key=${c.id} card=${c} board=${board} done=${col.done} />`)}
       target=${() => (state.drag?.board.key === board.key ? col : null)} />`;
   })}</div></section>`;
@@ -76,7 +89,7 @@ function endDrag() {
 
 // Column draws one column. target returns the board column that a card
 // dropped here goes to, for the card being dragged right now.
-function Column({ id, title, count, cards, target, doing = false }) {
+function Column({ id, title, count, cards, target, doing = false, tool = null }) {
   const [over, setOver] = useState(false);
   useEffect(() => { if (!state.drag) setOver(false); }, [state.drag]);
   const full = state.expanded.has(id);
@@ -102,7 +115,7 @@ function Column({ id, title, count, cards, target, doing = false }) {
 
   return html`<div class=${cls("col", doing && "is-doing", over && state.drag && "is-drop")}
     onDragOver=${dragOver} onDragLeave=${dragLeave} onDrop=${drop}>
-    <div class="col-head"><span>${title}</span><span>${count}</span></div>
+    <div class="col-head"><span>${title}</span>${tool}<span>${count}</span></div>
     ${cards.length === 0 && html`<p class="col-none">${state.filter || activeFilters() > 0 ? t.noMatch : t.none}</p>`}
     ${shown}
     ${rest > 0 && html`<button class="col-more" type="button" onClick=${toggle}>${"+ " + t.more(rest)}</button>`}
@@ -113,16 +126,36 @@ function Column({ id, title, count, cards, target, doing = false }) {
 // How many names a card shows before it sums up the rest as "+2".
 const MAX_NAMES = 2;
 
+// StateMark is the state of a card as one mark: queued, it is an agent's
+// turn; waiting, an agent asked and waits for an answer. Waiting is the one
+// thing to look at, so it carries the highlighter.
+export function StateMark({ card, board }) {
+  const names = (ids) => ids.map((id) => personName(personOf(board, id))).join(", ");
+  if (card.state === "queued") {
+    return html`<span class="card-state"><${Icon} name="queued" label=${t.queued(names(people(card).filter((id) => isAgent(board, id))))} /></span>`;
+  }
+  if (card.state === "waiting") {
+    return html`<span class="card-state is-waiting"><${Icon} name="waiting" label=${t.waiting(names(card.waiting_for ?? []))} /></span>`;
+  }
+  return null;
+}
+
+// hasFiles says whether something dragged over the page carries files from
+// outside, not a card.
+export const hasFiles = (e) => !state.drag && [...(e.dataTransfer?.types ?? [])].includes("Files");
+
 // Card draws one card. Every fact has its own fixed place, so cards with
 // more or fewer facts look alike and nothing jumps from one to the next:
 //
-//   title ................................ marks (overdue, broken)
+//   title ......................... marks (state, overdue, broken)
 //   size, tags ............................. due date
 //   project ................................. people
 //
 // The second and third line appear only if the card has something for them.
 // Neither wraps; what does not fit is cut off and stays in the card's panel.
+// Files dropped onto a card are attached to it.
 function Card({ card, board, done = false, project = false }) {
+  const [fileOver, setFileOver] = useState(false);
   const problems = (card.problems ?? []).filter((p) => p.severity === "error");
   const isOpen = state.open?.board === board.id && state.open?.id === card.id;
   const due = card.fields.due;
@@ -138,7 +171,7 @@ function Card({ card, board, done = false, project = false }) {
   }
   const who = people(card);
   const names = who.slice(0, MAX_NAMES).map((id) =>
-    html`<${Who} key=${id} person=${personOf(board, id)} mine=${isMe(board, id)} />`);
+    html`<${Who} key=${id} person=${personOf(board, id)} mine=${isMe(board, id)} agent=${isAgent(board, id)} />`);
   if (who.length > MAX_NAMES) names.push(html`<span class="card-who">${"+" + (who.length - MAX_NAMES)}</span>`);
 
   const menuOpen = state.cardMenu?.board === board && state.cardMenu?.card.id === card.id;
@@ -163,14 +196,30 @@ function Card({ card, board, done = false, project = false }) {
     e.dataTransfer.setData("text/plain", card.id);
     refresh();
   };
+  const fileOverCard = (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); // this is what allows the drop
+    e.dataTransfer.dropEffect = "copy";
+    setFileOver(true);
+  };
+  const fileLeave = (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFileOver(false); };
+  const fileDrop = (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    setFileOver(false);
+    attach(board, card.id, e.dataTransfer.files);
+  };
 
-  return html`<div class=${cls("card", done && "is-done", isOpen && "is-open", dragged && "is-dragging")}
-    role="button" tabindex="0" title=${card.path} draggable=${board.writable ? true : undefined}
+  return html`<div class=${cls("card", done && "is-done", isOpen && "is-open", dragged && "is-dragging", fileOver && "is-drop")}
+    role="button" tabindex="0" title=${fileOver ? t.dropHere : card.path} draggable=${board.writable ? true : undefined}
     onClick=${() => openCard(board, card)} onKeyDown=${keyDown}
-    onDragStart=${board.writable ? dragStart : undefined} onDragEnd=${board.writable ? endDrag : undefined}>
+    onDragStart=${board.writable ? dragStart : undefined} onDragEnd=${board.writable ? endDrag : undefined}
+    onDragOver=${board.writable ? fileOverCard : undefined} onDragLeave=${board.writable ? fileLeave : undefined}
+    onDrop=${board.writable ? fileDrop : undefined}>
     <span class="card-head">
       <span class="card-title">${code(card.title)}</span>
       <span class=${cls("card-marks", menuOpen && "is-aside")}>
+        <${StateMark} card=${card} board=${board} />
         ${late && html`<${Icon} name="clock" label=${t.overdue(day(due))} />`}
         ${problems.length > 0 && html`<${Icon} name="bug" label=${problems.map((p) => `${p.code} ${p.message}`).join("\n")} />`}
       </span>

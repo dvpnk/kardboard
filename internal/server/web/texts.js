@@ -46,6 +46,22 @@ const TEXTS = {
     dates: "Dates", since: (d) => `since ${d}`,
     // The fields kard knows without board.yaml, when the board gives them no title.
     fieldNames: { assignee: "People", tags: "Tags", due: "Due", depends_on: "Depends on", created: "Created" },
+    agent: "agent", waitingMe: "Waiting for me",
+    queued: (agents) => `Queued: it is ${agents || "an agent"}'s turn`,
+    waiting: (who) => (who ? `Waiting: a question for ${who}` : "Waiting: a question for whoever sees it"),
+    activity: "Activity", files: "Files", comment: "Comment", question: "Question", ask: "Ask",
+    commentHint: "Write a comment … (Markdown)", questionHint: "Ask a question … (Markdown)",
+    askTo: "for whom (optional)", openQuestion: "open question",
+    attach: "Attach", attachHint: "Drop files here or pick them", dropHere: "Drop to attach",
+    detach: (name) => `take ${name} off the card`,
+    archive: "Archive", archiveAll: "Archive all finished cards of this column",
+    archiveAsk: (n, column) => `Archive ${n === 1 ? "the card" : `all ${n} cards`} in ${column}? ${n === 1 ? "It leaves" : "They leave"} the board; Restore brings ${n === 1 ? "it" : "each"} back.`,
+    nothingToArchive: "Nothing to archive: no card is in a column with done.",
+    archiveNote: "The cards that were archived, newest month first. They are off the board; open one to read it or bring it back.",
+    archiveEmpty: "The archive is empty. Archive on a finished card, or `kard archive`, moves cards here.",
+    archivedOn: (month) => `Archived in ${month}. The card is off the board and cannot be changed; Restore brings it back with its activity and files.`,
+    restore: "Restore", restoreTo: "Restore to",
+    hArchived: (col) => `archived from ${col}`, hRestored: (col) => `restored to ${col}`,
   },
   de: {
     filter: "Karten filtern", projects: "Projekte", only: "nur dieses Projekt zeigen", all: "alle Projekte zeigen",
@@ -91,6 +107,22 @@ const TEXTS = {
     dates: "Zeitraum", since: (d) => `seit ${d}`,
     // The fields kard knows without board.yaml, when the board gives them no title.
     fieldNames: { assignee: "Personen", tags: "Tags", due: "Fällig", depends_on: "Hängt ab von", created: "Angelegt" },
+    agent: "Agent", waitingMe: "Wartet auf mich",
+    queued: (agents) => `In der Schlange: ${agents || "ein Agent"} ist dran`,
+    waiting: (who) => (who ? `Wartet: eine Frage an ${who}` : "Wartet: eine Frage an alle, die sie sehen"),
+    activity: "Aktivität", files: "Dateien", comment: "Kommentar", question: "Frage", ask: "Fragen",
+    commentHint: "Kommentar schreiben … (Markdown)", questionHint: "Frage stellen … (Markdown)",
+    askTo: "an wen (optional)", openQuestion: "offene Frage",
+    attach: "Anhängen", attachHint: "Dateien hierher ziehen oder auswählen", dropHere: "Loslassen zum Anhängen",
+    detach: (name) => `${name} von der Karte nehmen`,
+    archive: "Archivieren", archiveAll: "Alle erledigten Karten dieser Spalte archivieren",
+    archiveAsk: (n, column) => `${n === 1 ? "Die Karte" : `Alle ${n} Karten`} in ${column} archivieren? ${n === 1 ? "Sie verlässt" : "Sie verlassen"} das Board; Wiederherstellen holt ${n === 1 ? "sie" : "jede"} zurück.`,
+    nothingToArchive: "Nichts zu archivieren: keine Karte liegt in einer Spalte mit done.",
+    archiveNote: "Die archivierten Karten, der neueste Monat zuerst. Sie sind nicht mehr auf dem Board; eine öffnen, um sie zu lesen oder zurückzuholen.",
+    archiveEmpty: "Das Archiv ist leer. Archivieren an einer erledigten Karte, oder `kard archive`, bringt Karten hierher.",
+    archivedOn: (month) => `Archiviert im ${month}. Die Karte ist nicht mehr auf dem Board und lässt sich nicht ändern; Wiederherstellen holt sie mit Aktivität und Dateien zurück.`,
+    restore: "Wiederherstellen", restoreTo: "Wiederherstellen nach",
+    hArchived: (col) => `archiviert aus ${col}`, hRestored: (col) => `wiederhergestellt nach ${col}`,
   },
 };
 export const lang = (navigator.language || "en").toLowerCase().startsWith("de") ? "de" : "en";
@@ -101,6 +133,7 @@ document.documentElement.lang = lang;
 // in German, Oct 20, 2026 in American English. The texts of the page only
 // come in two languages, but dates follow the browser exactly.
 export const LOCALE = navigator.language || "en";
+const MONTH = new Intl.DateTimeFormat(LOCALE, { month: "long", year: "numeric" });
 const FULL_DATE = new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium" });
 const SHORT_DATE = new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short" });
 
@@ -116,6 +149,12 @@ export function day(iso, compact = false) {
 const relative = new Intl.RelativeTimeFormat(lang, { numeric: "always", style: "short" });
 const relativeDay = new Intl.RelativeTimeFormat(lang, { numeric: "auto" });
 
+// month writes the month of the archive, given as YYYY-MM: "November 2026".
+export function month(ym) {
+  const [y, m] = String(ym).split("-").map(Number);
+  return y && m ? MONTH.format(new Date(y, m - 1, 1)) : String(ym);
+}
+
 // fromToday says how far a day ("2026-12-01") is from today: "tomorrow",
 // "in 19 days", "3 days ago".
 export function fromToday(iso) {
@@ -125,6 +164,14 @@ export function fromToday(iso) {
   const days = Math.round((new Date(y, m - 1, d) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
   return relativeDay.format(days, "day");
 }
+// size writes a number of bytes the way kard does: 812 B, 34 KB, 1.2 MB.
+const DECIMAL = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+export function size(n) {
+  if (n >= 1 << 20) return `${DECIMAL.format(n / (1 << 20))} MB`;
+  if (n >= 1 << 10) return `${Math.round(n / 1024)} KB`;
+  return `${n} B`;
+}
+
 export function ago(date) {
   const seconds = (new Date(date).getTime() - Date.now()) / 1000;
   for (const [unit, size] of [["year", 31536000], ["month", 2592000], ["day", 86400], ["hour", 3600], ["minute", 60]]) {

@@ -24,9 +24,12 @@
      so they suit every ground. Tags are typed words: "#abo", no frame.
    - Colour is rare. It says which project a card belongs to (a small
      square), and what needs attention (late, broken).
+   - People and agents. A person's monogram has a hairline, an agent's a
+     dashed one: a program, not someone to talk to across the table.
    - The accent is a highlighter: yellow (--accent) with ink on it. It
      marks the one thing to look at, never decorates: the count of the
-     working column, the open card, an active filter, selected text. It
+     working column, the open card, an active filter, selected text, a
+     card that waits for an answer and the question it waits on. It
      is a ground or a line, never the colour of text. Buttons stay ink.
    - Native where it serves. Pickers stay the browser's own and are styled
      as far as the browser allows; tick boxes are drawn here, because every
@@ -152,7 +155,7 @@ button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 /* Class names start with the name of the part they belong to: top-, menu-,
    filter-, proj-, settings-, col-, card-, cmenu-, panel-, detail-, act-,
-   hist-, issues-, notice-. States (is-open, is-on, is-active, is-off,
+   file-, talk-, hist-, arch-, issues-, notice-. States (is-open, is-on, is-active, is-off,
    is-done, is-me, ...) are only ever styled together with such a class.
    Before adding a name, search for it: three times a class meant for one
    thing has picked up the rules of another. */
@@ -494,6 +497,14 @@ button { cursor: pointer; }
 .col.is-doing .col-head > :last-child { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .col-over { color: var(--warn); }
 .col.is-doing .col-head > .col-over { color: var(--on-accent); }
+/* Clearing a column of finished cards into the archive: a quiet icon
+   beside the count, in the voice of the heading. */
+.col-tool {
+  display: inline-flex; align-items: center; margin-left: auto; padding: 0; height: 24px; width: 24px; justify-content: center;
+  color: var(--faint); background: none; border: 0; border-radius: var(--radius);
+}
+.col-tool .ic { margin-top: 0; }
+.col-tool:hover { color: var(--text); background: var(--hover); }
 .col-none { font: 12px var(--mono); color: var(--faint); margin: 0; padding: 16px; }
 .col-more {
   width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line-soft); text-align: left;
@@ -555,7 +566,7 @@ button { cursor: pointer; }
 /* Size, milestone and other values from a fixed list are small marks in a
    hairline, like labels on a specimen: monospace capitals on a slightly
    darker ground. */
-.card-chip, .field-chip {
+.card-chip, .field-chip, .talk-kind {
   font: 500 10px/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase;
   color: var(--dim); background: var(--badge);
   border: 1px solid var(--badge-line); border-radius: 0; padding: 3px 5px;
@@ -585,6 +596,7 @@ button { cursor: pointer; }
   background: var(--badge); border: 1px solid var(--badge-line); border-radius: 0;
 }
 .who.is-me .who-mono { background: var(--text); border-color: var(--text); color: var(--bg); }
+.who.is-agent .who-mono { border-style: dashed; border-color: var(--faint); }
 /* Who the user is, in the menu: the name, and below it where kard got it. */
 .menu-you { display: flex; flex-direction: column; gap: 2px; }
 .menu-source { color: var(--faint); overflow-wrap: anywhere; }
@@ -598,6 +610,20 @@ button { cursor: pointer; }
 .card.is-lifted { background: var(--surface); box-shadow: inset 0 0 0 1px var(--text); }
 .card.is-dragging { opacity: 0.5; outline: 1px dashed var(--dim); outline-offset: -1px; }
 .col.is-drop { outline: 2px dashed var(--text); outline-offset: -2px; background: var(--hover); }
+/* Files dragged in from outside are attached to the card they are dropped
+   on, in its column or in its panel. */
+.card.is-drop { outline: 2px dashed var(--text); outline-offset: -2px; background: var(--hover); }
+.panel.is-drop { outline: 2px dashed var(--text); outline-offset: -2px; }
+
+/* The state of a card is the first of its marks. Queued is quiet ink: it is
+   an agent's turn, nothing for a person to do. Waiting carries the
+   highlighter: a question waits for an answer. */
+.card-state { display: inline-flex; color: var(--dim); }
+.card-state.is-waiting {
+  display: inline-grid; place-items: center; width: 18px; height: 18px; margin-top: 1px;
+  background: var(--accent); color: var(--on-accent);
+}
+.card-state.is-waiting .ic { margin-top: 0; }
 
 /* ── Card menu ───────────────────────────────────────────────────────────── */
 
@@ -654,6 +680,9 @@ button { cursor: pointer; }
   flex: none; margin-left: auto; width: 44px; height: auto; padding: 0; font-size: 16px;
   border: 0; border-left: 1px solid var(--border); background: transparent;
 }
+/* The way back to the archive from a card in it, in the voice of the bar. */
+.panel-back { padding: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; background: none; border: 0; }
+.panel-back:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 .panel-project { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .panel-project .dot { width: 7px; height: 7px; }
 .panel-head { padding-top: 20px; padding-bottom: 18px; }
@@ -807,6 +836,8 @@ button { cursor: pointer; }
 .md th { background: var(--sunken); font-weight: 500; }
 .md hr { border: 0; border-top: 1px solid var(--border); margin: 1.2em 0; }
 .md a { color: inherit; text-underline-offset: 2px; }
+/* A picture from the card's files: as wide as the text at most. */
+.md img { max-width: 100%; height: auto; vertical-align: top; border: 1px solid var(--border); }
 
 /* What can be done with the open card. */
 .act { display: grid; gap: 8px; padding-bottom: 18px; border-bottom: 1px solid var(--border); }
@@ -832,18 +863,71 @@ button { cursor: pointer; }
 .act-remove:hover { color: var(--text); }
 @media (hover: none) { .act-remove { opacity: 1; } }
 
+/* ── Files and activity of a card ────────────────────────────────────────── */
+
+/* How many there are, beside a heading of the panel: a mark like the
+   count of a column. */
+.panel-count { padding: 2px 6px; border: 1px solid var(--badge-line); background: var(--badge); letter-spacing: 0.04em; }
+/* Attaching sits at the right of the heading, in the heading's own voice. */
+.file-pick {
+  display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding: 0;
+  font: inherit; letter-spacing: inherit; text-transform: inherit; color: var(--dim);
+  background: none; border: 0;
+}
+.file-pick .ic { margin-top: 0; }
+.file-pick:hover { color: var(--text); }
+.file-hint { font: 12px var(--mono); color: var(--faint); margin: 0; padding-top: 12px; padding-bottom: 4px; }
+/* Pictures side by side, each in a frame on a sunken ground, its name and
+   size below. Other files are a line each. */
+.file-pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; padding-top: 14px; }
+.file-picture { margin: 0; min-width: 0; }
+.file-picture a { display: block; }
+.file-picture img { display: block; width: 100%; height: 150px; object-fit: contain; background: var(--sunken); border: 1px solid var(--border); }
+.file-picture a:hover img { border-color: var(--dim); }
+.file-list { list-style: none; margin: 0; padding-top: 8px; padding-bottom: 0; }
+.file-line { display: flex; align-items: center; gap: 8px; min-height: 28px; font: 12px var(--mono); color: var(--dim); }
+.file-list .file-line + .file-line { border-top: 1px solid var(--line-soft); }
+.file-line .ic { margin-top: 0; }
+.file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+a.file-name { text-underline-offset: 2px; text-decoration-color: var(--border-strong); }
+a.file-name:hover { text-decoration-color: currentColor; }
+.file-size { flex: none; }
+.file-detach { flex: none; padding: 0 4px; font: 13px/1 var(--mono); color: var(--dim); background: none; border: 0; }
+.file-detach:hover { color: var(--text); }
+
+/* What was said, oldest first: who, what kind, when; below it the text as
+   Markdown. The question the card waits on is marked with the highlighter. */
+.talk-list { list-style: none; margin: 0; padding-top: 0; padding-bottom: 0; }
+.talk { padding: 14px 0; border-bottom: 1px solid var(--line-soft); }
+.talk.is-open { border-left: 3px solid var(--accent); padding-left: 12px; }
+.talk-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font: 12px var(--mono); color: var(--dim); }
+.talk-to { display: inline-flex; align-items: center; gap: 4px; }
+.talk-time { margin-left: auto; white-space: nowrap; }
+.md.talk-text { padding-top: 8px; }
+.talk-text > :last-child { margin-bottom: 0; }
+/* The field to say something: the text, then what kind, for whom, send. */
+.talk-form { display: grid; gap: 8px; padding-top: 16px; }
+.talk-form .panel-note { margin: 0; }
+.field-textarea.talk-input { width: 100%; min-height: 84px; font-family: var(--sans); font-size: 14px; }
+.talk-input::placeholder { color: var(--faint); }
+.talk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.talk-send { margin-left: auto; }
+.talk-send:disabled { opacity: 0.45; cursor: default; }
+
 /* ── Problems and history ────────────────────────────────────────────────── */
 
-/* What is wrong, board by board: each board a strip, each finding a row. */
-.issues-row {
+/* What is wrong, board by board: each board a strip, each finding a row.
+   The archive lists its cards month by month in rows of the same kind. */
+.issues-row, .arch-row {
   display: block; width: 100%; text-align: left; margin: 0;
   background: none; border: 0; border-bottom: 1px solid var(--border); border-radius: 0;
   padding-top: 10px; padding-bottom: 10px;
   font: 12px/1.45 var(--sans); color: var(--dim);
 }
-button.issues-row:hover { background: var(--hover); }
-.issues-row strong { display: block; font-weight: 500; color: var(--text); overflow-wrap: anywhere; }
-.issues-row span { display: block; overflow-wrap: anywhere; }
+button.issues-row:hover, .arch-row:hover { background: var(--hover); }
+.issues-row strong, .arch-row strong { display: block; font-weight: 500; color: var(--text); overflow-wrap: anywhere; }
+.issues-row span, .arch-row span { display: block; overflow-wrap: anywhere; }
+.arch-row span { font-family: var(--mono); }
 
 .hist-list { list-style: none; margin: 0; padding: 0; }
 .hist-list li + li { border-top: 1px solid var(--border); }
@@ -874,6 +958,8 @@ button.hist:hover { background: var(--hover); }
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
 }
 .notice-text { flex: 1; overflow-wrap: anywhere; }
+/* A question before something is done is not an error: it is framed in ink. */
+.notice.is-ask { border-color: var(--text); }
 
 /* ── Narrow windows ──────────────────────────────────────────────────────── */
 

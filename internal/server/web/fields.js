@@ -16,7 +16,7 @@
 
 import { html, cls, useState } from "./preact.js";
 import { t, day, fromToday } from "./texts.js";
-import { state, refresh, isLate, isMe, personOf } from "./state.js";
+import { state, refresh, isLate, isMe, isAgent, personOf, pictureOn } from "./state.js";
 import { act, openCard } from "./api.js";
 import { Icon, Who } from "./parts.js";
 import { render as markdown } from "./md.js";
@@ -163,7 +163,7 @@ function Value({ board, card, field, value }) {
           : html`<span key=${id} class="field-missing">${id}</span>`;
       })}</span>`;
     case "person":
-      return html`<span class="field-list">${list.map((id) => html`<${Who} key=${id} person=${personOf(board, id)} mine=${isMe(board, id)} named />`)}</span>`;
+      return html`<span class="field-list">${list.map((id) => html`<${Who} key=${id} person=${personOf(board, id)} mine=${isMe(board, id)} agent=${isAgent(board, id)} named />`)}</span>`;
     case "bool":
       return value ? "✓" : "–";
     case "list":
@@ -205,14 +205,14 @@ function FieldsForm({ board, card }) {
       ${fields.map((field, i) => html`<div class=${cls("field-row", i > 0 && group(field) !== group(fields[i - 1]) && "is-group")}>
         <${Name} field=${field} /><dd><${Editor} field=${field} value=${current(field)} put=${put(field)} /></dd></div>`)}
     </dl>
-    <${TextEditor} value=${text} put=${(value) => { state.edit.text = value; refresh(); }} />
+    <${TextEditor} value=${text} picture=${pictureOn(board)} put=${(value) => { state.edit.text = value; refresh(); }} />
   </form>`;
 }
 
 // TextEditor is the card's text, as Markdown to write or as the page will
 // show it. Cmd or Ctrl and Enter saves. Escape leaves the editor first and
 // only a second one drops the draft, so a long text is not lost by one key.
-function TextEditor({ value, put }) {
+function TextEditor({ value, put, picture }) {
   const [preview, setPreview] = useState(false);
   const keyDown = (e) => {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.target.form.requestSubmit(); }
@@ -226,7 +226,7 @@ function TextEditor({ value, put }) {
     </div>
     ${preview
       ? (value.trim()
-        ? html`<div class="md field-preview" dangerouslySetInnerHTML=${{ __html: markdown(value) }}></div>`
+        ? html`<div class="md field-preview" dangerouslySetInnerHTML=${{ __html: markdown(value, picture) }}></div>`
         : html`<p class="field-preview is-empty">${t.noText}</p>`)
       : html`<textarea class="field-textarea" aria-label=${t.text} value=${value} spellcheck="true"
           onInput=${(e) => put(e.target.value)} onKeyDown=${keyDown}></textarea>`}

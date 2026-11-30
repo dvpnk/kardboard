@@ -5,9 +5,9 @@ import { html, cls, useEffect, useRef } from "./preact.js";
 import { t } from "./texts.js";
 import {
   state, refresh, store, applyTheme, visibleBoards, isHidden, colourOf, people, isLate,
-  matches, activeFilters, countProblems, remoteState, setMine, openFilters, knowsMe, isMine,
+  matches, activeFilters, countProblems, remoteState, setMine, setWaiting, openFilters, knowsMe, isMine, waitsForMe,
 } from "./state.js";
-import { load, openHistory, syncBoard } from "./api.js";
+import { load, openHistory, openArchive, syncBoard } from "./api.js";
 import { Icon, Dot, Brand, code } from "./parts.js";
 
 // From left to right: what is shown, from coarse to fine (which projects,
@@ -90,7 +90,7 @@ function FilterMenu() {
     state.values[name] = now.includes(v) ? now.filter((x) => x !== v) : [...now, v];
     refresh();
   };
-  const clear = () => { state.filter = ""; state.overdue = false; state.tags = []; state.values = {}; setMine(false); };
+  const clear = () => { state.filter = ""; state.overdue = false; state.tags = []; state.values = {}; setWaiting(false); setMine(false); };
   const open = state.menu === "filters";
 
   return html`<div class="menu-wrap">
@@ -106,6 +106,8 @@ function FilterMenu() {
       <div class="filter-rows">
         <${FilterRow} icon="person" label=${t.mine} n=${known ? count(({ card, board }) => isMine(card, board)) : 0}
           checked=${state.mine && known} disabled=${!known} onChange=${(e) => setMine(e.target.checked)} />
+        <${FilterRow} icon="waiting" label=${t.waitingMe} n=${known ? count(({ card, board }) => waitsForMe(card, board)) : 0}
+          checked=${state.waiting && known} disabled=${!known} onChange=${(e) => setWaiting(e.target.checked)} />
         <${FilterRow} icon="clock" label=${t.overdueOnly} n=${count(({ card, board }) => isLate(card, board))}
           checked=${state.overdue} onChange=${(e) => { state.overdue = e.target.checked; refresh(); }} />
       </div>
@@ -213,7 +215,7 @@ function BranchTag({ board }) {
 }
 
 // The menu behind the three dots holds everything that is not needed all
-// the time: the history, what is wrong, the remotes, the appearance, and
+// the time: the history, the archive, what is wrong, the remotes, the appearance, and
 // whether the page is connected. Its button carries a small mark while
 // something is wrong or waiting.
 function SettingsMenu() {
@@ -230,7 +232,7 @@ function SettingsMenu() {
   const { errors, warnings } = countProblems();
   const setTheme = (theme) => { state.theme = theme; store("theme", theme); applyTheme(); refresh(); };
   const go = (fn) => () => { state.menu = null; fn(); };
-  const showProblems = () => { state.open = null; state.edit = null; state.history = null; state.problems = true; refresh(); };
+  const showProblems = () => { state.open = null; state.edit = null; state.history = null; state.archive = null; state.problems = true; refresh(); };
   // Boards that push to a remote. Each gets an entry that says how it
   // stands and brings it level on a click.
   const remotes = visibleBoards().filter((b) => b.sync === "push" && b.git && !b.git.error);
@@ -241,6 +243,7 @@ function SettingsMenu() {
 
   return html`<${Menu} name="settings" label=${label} title=${t.menuTitle} square content=${() => html`
     <button type="button" class="menu-item" onClick=${go(openHistory)}><${Icon} name="history" /><span>${t.history}</span></button>
+    <button type="button" class="menu-item" onClick=${go(openArchive)}><${Icon} name="archived" /><span>${t.archive}</span></button>
     <button type="button" class="menu-item" onClick=${go(showProblems)}>
       <${Icon} name="bug" /><span>${t.problems}</span>
       ${count && html`<span class=${cls("menu-count", errors > 0 ? "is-bad" : "is-warn")}>${count}</span>`}

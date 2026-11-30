@@ -791,6 +791,10 @@ func TestFingerprintFollowsTheBoard(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
+		{"a comment", func() {
+			writeFile(t, filepath.Join(root, "activity", "neu.md"), "## 2026-11-27T14:15:09Z · sly · comment\nHi\n")
+		}},
+		{"an attached file", func() { writeFile(t, filepath.Join(root, "files", "neu", "shot.png"), "png") }},
 		{"a changed board.yaml", func() {
 			data, _ := os.ReadFile(filepath.Join(root, "board.yaml"))
 			writeFile(t, filepath.Join(root, "board.yaml"), string(data)+"\n# note\n")

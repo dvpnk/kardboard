@@ -2,6 +2,7 @@
 // project, the name in the top bar, and code in texts.
 
 import { html, cls } from "./preact.js";
+import { t } from "./texts.js";
 import { monogram, personName, personTitle } from "./state.js";
 
 // The line icons. The shapes are drawn here, so the page needs no icon font
@@ -19,6 +20,10 @@ const ICONS = {
   moved: () => html`<path d="M5 12h14M13 6l6 6-6 6"/>`,
   added: () => html`<path d="M12 5v14M5 12h14"/>`,
   removed: () => html`<path d="M5 12h14"/>`,
+  // a card went into the archive, or came back out of it; the first is
+  // also the way into the archive in the menu
+  archived: () => html`<rect x="3.5" y="4.5" width="17" height="4.5"/><path d="M5 9v10.5h14V9"/><path d="M12 11.5v5M9.5 14l2.5 2.5 2.5-2.5"/>`,
+  restored: () => html`<rect x="3.5" y="4.5" width="17" height="4.5"/><path d="M5 9v10.5h14V9"/><path d="M12 17v-5M9.5 14.5 12 12l2.5 2.5"/>`,
   branch: () => html`<circle cx="6.5" cy="5.5" r="2"/><circle cx="6.5" cy="18.5" r="2"/><circle cx="17.5" cy="7.5" r="2"/><path d="M6.5 7.5v9M17.5 9.5c0 4.5-11 3-11 7"/>`,
   commit: () => html`<circle cx="12" cy="12" r="3.5"/><path d="M12 3v5.5M12 15.5V21"/>`,
   // the menu: bring a board level with its remote
@@ -36,6 +41,12 @@ const ICONS = {
   choice: () => html`<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/>`,
   // the panel: change the fields of the card
   pencil: () => html`<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>`,
+  // the state of a card: an agent's turn, or a question waiting for an answer
+  queued: () => html`<path d="M7 4.5v15l11-7.5z"/>`,
+  waiting: () => html`<path d="M9 9a3 3 0 1 1 4.2 2.75c-.75.33-1.2 1.05-1.2 1.85V14.5"/><path d="M12 18.5v.01"/>`,
+  // the files of a card
+  clip: () => html`<path d="m20 11.5-7.8 7.8a5 5 0 0 1-7.1-7.1l8.2-8.2a3.3 3.3 0 0 1 4.7 4.7l-8.2 8.2a1.7 1.7 0 0 1-2.4-2.4l7.6-7.6"/>`,
+  file: () => html`<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>`,
   // a bug: the card breaks a rule of the format
   bug: () => html`<ellipse cx="12" cy="14" rx="5" ry="6"/><path d="M9 8.6a3 3 0 0 1 6 0"/><path d="M9.5 5.5 8 3.5M14.5 5.5 16 3.5"/><path d="M7 12H3.5M7.2 16.5 4 18M17 12h3.5M16.8 16.5 20 18M12 9v11"/>`,
 };
@@ -50,9 +61,11 @@ export function Icon({ name, label = "" }) {
 }
 
 // Who draws a person as a monogram: two letters in a square, in ink for the
-// user. Name and address show when the pointer rests on it. With named, the
-// name follows the square.
-export const Who = ({ person, mine = false, named = false }) => html`<span class=${cls("who", mine && "is-me")} title=${personTitle(person)}>
+// user. An agent's square has a dashed line: a program, not a person. Name
+// and address show when the pointer rests on it. With named, the name
+// follows the square.
+export const Who = ({ person, mine = false, agent = false, named = false }) => html`<span class=${cls("who", mine && "is-me", agent && "is-agent")}
+  title=${personTitle(person) + (agent ? " · " + t.agent : "")}>
   <span class="who-mono" role=${named ? undefined : "img"} aria-label=${named ? undefined : personName(person)} aria-hidden=${named ? "true" : undefined}>${monogram(person)}</span>
   ${named && html`<span class="who-name">${personName(person)}</span>`}
 </span>`;

@@ -13,10 +13,14 @@ one by one or together.
 read and check boards, create, move and assign cards, and show every board on
 the machine in the browser. There, cards can also be dragged, taken and
 assigned. With `sync: commit` or `sync: push` in `board.yaml`, `kard` turns
-every change into a commit and syncs the board with its remote.
+every change into a commit and syncs the board with its remote. People
+comment and ask on a card, attach screenshots to it, and move what is
+finished into an archive. Coding agents work the cards assigned to them
+through the same commands.
 
 - [Visual overview](docs/overview.html), to open in a browser
 - [Format and CLI](docs/spec.md)
+- [Agents on a board](docs/agents.md)
 - [Example board](examples/board)
 
 ## Install
@@ -357,8 +361,10 @@ kard ui
 
 Cards can be dragged into another column. A click on a card opens its text
 and offers take, done, move and assign. The pencil changes title, fields and
-text in one step, with a preview. Each of these actions is the command of
-the same name, with the same rules.
+text in one step, with a preview. Below the text are the card's files, with
+pictures shown and a place to drop new ones, and its activity, with a field
+to comment or to ask. Each of these actions is the command of the same
+name, with the same rules.
 
 When a board lives in a Git repository, "History" at the top right shows the
 commits that touched it, and every card its own history. This needs `git`
@@ -366,6 +372,53 @@ to be installed.
 
 The server can only be reached from your own machine and accepts changes
 only from its own page.
+
+## Comments, files and the archive
+
+What is said about a card is kept next to it, not in it, so a comment never
+collides with someone editing the card's text. Anyone may comment on any
+card:
+
+```bash
+kard comment export-as-pdf "Keep the old CSV columns."
+```
+
+```bash
+kard ask export-as-pdf "Which paper sizes?" --to sly
+```
+
+A card can have files, such as screenshots. They lie in `files/<card>/` on
+the board; a file over 5 MB needs `--force`, because Git keeps every
+version:
+
+```bash
+kard attach export-as-pdf screenshot.png
+```
+
+`kard show` lists a card's files and its activity below the text. To show a
+picture in a card's text or in a comment, link it as
+`![The button](../files/export-as-pdf/screenshot.png)`; `kard show --json`
+gives that path as `link`.
+
+When the last column fills up, move what is finished out of the way. Each
+card goes into a folder of its own under `archive/<year-month>/`, with its
+activity and its files, and is off the board from then on:
+
+```bash
+kard archive
+```
+
+```bash
+kard list --archived
+```
+
+```bash
+kard restore set-up-project
+```
+
+Nothing is archived by itself, and `kard` deletes nothing: to throw old
+months away, delete their folders. An archive keeps the board clear; it
+does not make the repository smaller, because Git keeps what was deleted.
 
 ## A board for a team
 
@@ -413,6 +466,57 @@ repository of its own, as in [A board for a team](#a-board-for-a-team).
 If board and code should stay in one repository, the board can live on a
 branch of its own, next to the project as a Git worktree; the
 [spec](docs/spec.md#a-board-of-its-own) shows how to set it up.
+
+## Agents on a board
+
+A coding agent can work cards the way a person does. `board.yaml` names the
+agents and says what each column asks of them:
+
+```yaml
+agents: [vps-1]
+
+agent:
+  prompt: |
+    This project is the customer portal. Read CLAUDE.md first.
+
+columns:
+  - id: planning
+    agent:
+      next: plan_review
+      prompt: |
+        Write a plan into the card. Change nothing in the project.
+  - id: plan_review
+```
+
+Assign a card in such a column to the agent, and it is the agent's turn:
+
+```bash
+kard assign export-as-pdf vps-1
+```
+
+The agent finds its cards, reads what to do, and ends its work by moving
+the card on or by asking. A card with an open question waits until a
+person writes on it:
+
+```bash
+kard list --state queued --mine --json
+```
+
+```bash
+kard show export-as-pdf --json
+```
+
+```bash
+kard move export-as-pdf plan_review
+```
+
+`kard` is the board the agent works through, not what starts it: it runs
+no agent and watches none. Start your agent the way you like, with
+`KARDBOARD_USER` set to its name and `KARD_BOARD` to the board.
+[examples/agent/work-cards.sh](examples/agent/work-cards.sh) is a small
+loop to copy: it looks at the board and starts a fresh session per card.
+The [kard skill](skills/kard/SKILL.md) teaches an agent the commands, and
+[docs/agents.md](docs/agents.md) has the whole idea.
 
 ## For scripts and AI agents
 

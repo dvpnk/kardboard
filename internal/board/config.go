@@ -65,7 +65,34 @@ type Config struct {
 	Sync    string   `yaml:"sync"`
 	Columns []Column `yaml:"columns"`
 	Fields  Fields   `yaml:"fields"`
+	// Agents names the people that are coding agents. A card assigned to
+	// one of them is theirs to work in a column that has Agent.
+	Agents []string `yaml:"agents"`
+	// Agent holds what applies to every agent on the board.
+	Agent *BoardAgent `yaml:"agent"`
 }
+
+// BoardAgent is the `agent` key of board.yaml: what every agent is told.
+// kard only hands it out; what an agent makes of it is the agent's business.
+type BoardAgent struct {
+	// Prompt is for every card an agent works: the project and its rules.
+	Prompt string `yaml:"prompt"`
+}
+
+// ColumnAgent is the `agent` key of a column: what a card in it asks of an
+// agent. A column without one belongs to people.
+type ColumnAgent struct {
+	// Next is the column the agent moves a card to when it is done with
+	// it here. An agent's work in a column ends by moving the card on or
+	// by asking, so every agent's column names one.
+	Next string `yaml:"next"`
+	// Prompt says what to do with a card in this column.
+	Prompt string `yaml:"prompt"`
+}
+
+// ActivityDir is the directory, next to the columns, that holds what was
+// said about each card. It cannot be a column.
+const ActivityDir = "activity"
 
 // Column is one column of the board. Its ID is the directory name.
 type Column struct {
@@ -76,6 +103,8 @@ type Column struct {
 	// Done marks the column for finished work, the target of `kard done`.
 	Done  bool `yaml:"done"`
 	Limit int  `yaml:"limit"`
+	// Agent is set if agents work cards in this column.
+	Agent *ColumnAgent `yaml:"agent"`
 }
 
 // Label is the display name of the column.
@@ -241,11 +270,42 @@ func (c *Config) validate() []string {
 			fail("columns[%d]: id %q is not a valid directory name (a-z, 0-9, -, _)", i, col.ID)
 		case seen[col.ID]:
 			fail("columns[%d]: id %q is used twice", i, col.ID)
+		case col.ID == ActivityDir:
+			fail("columns[%d]: id %q is reserved for the activity of the cards", i, col.ID)
+		case col.ID == FilesDir:
+			fail("columns[%d]: id %q is reserved for the files of the cards", i, col.ID)
+		case col.ID == ArchiveDir:
+			fail("columns[%d]: id %q is reserved for the archived cards", i, col.ID)
 		}
 		seen[col.ID] = true
 		if col.Limit < 0 {
 			fail("columns[%d]: limit must not be negative", i)
 		}
+	}
+
+	for i, col := range c.Columns {
+		if col.Agent == nil {
+			continue
+		}
+		switch next := col.Agent.Next; {
+		case next == "":
+			fail("columns[%d].agent: next is missing, the column a card goes to when the agent is done", i)
+		case next == col.ID:
+			fail("columns[%d].agent: next must be another column than %s itself", i, col.ID)
+		case !seen[next]:
+			fail("columns[%d].agent: next names unknown column %q", i, next)
+		}
+	}
+	for i, raw := range c.Agents {
+		name, ok := NormalizePerson(raw)
+		switch {
+		case !ok:
+			fail("agents[%d]: %q is neither a short name (a-z, 0-9, -) nor an e-mail address", i, raw)
+			continue
+		case slices.Contains(c.Agents[:i], name):
+			fail("agents[%d]: %q is named twice", i, name)
+		}
+		c.Agents[i] = name
 	}
 
 	names := map[string]bool{}
@@ -286,6 +346,13 @@ func (c *Config) validate() []string {
 		for _, col := range f.Required.Columns {
 			if !seen[col] {
 				fail("fields.%s: required names unknown column %q", f.Name, col)
+			}
+		}
+		if f.Name == FieldAssignee && len(f.Values) > 0 {
+			for _, agent := range c.Agents {
+				if !slices.ContainsFunc(f.Values, func(v string) bool { return strings.EqualFold(v, agent) }) {
+					fail("agents: %q cannot be assigned, it is not among the values of fields.assignee", agent)
+				}
 			}
 		}
 	}

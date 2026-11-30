@@ -14,8 +14,10 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -167,10 +169,12 @@ type boardJSON struct {
 	// the addresses the .mailmap joins with it.
 	Me []string `json:"me"`
 	// People are the people the board knows, for choosing whom to assign.
-	People   []people.Person `json:"people"`
+	People []people.Person `json:"people"`
+	// Agents are the names under agents in board.yaml.
+	Agents   []string        `json:"agents"`
 	Columns  []columnJSON    `json:"columns"`
 	Fields   []fieldJSON     `json:"fields"`
-	Cards    []*board.Card   `json:"cards"`
+	Cards    []stateCard     `json:"cards"`
 	Problems []board.Problem `json:"problems"`
 	Errors   int             `json:"errors"`
 	Warnings int             `json:"warnings"`
@@ -201,10 +205,40 @@ type fieldJSON struct {
 	Values []string `json:"values,omitempty"`
 }
 
+// stateCard is a card together with its state, which is never stored but
+// follows from the card, its column and its activity (see board.State).
+type stateCard struct {
+	*board.Card
+	// State is queued, waiting or empty.
+	State string `json:"state,omitempty"`
+	// WaitingFor names whom an open question is for.
+	WaitingFor []string `json:"waiting_for,omitempty"`
+}
+
+func withState(b *board.Board, c *board.Card) stateCard {
+	st := b.State(c)
+	return stateCard{Card: c, State: st.State, WaitingFor: st.WaitingFor}
+}
+
+// cardJSON is one card as the panel shows it, like kard show --json.
 type cardJSON struct {
 	Board string `json:"board"`
-	*board.Card
+	stateCard
 	Body string `json:"body"`
+	// Activity is what was said about the card, oldest first.
+	Activity []board.Entry `json:"activity"`
+	// Files are the files attached to the card.
+	Files []board.File `json:"files"`
+	// Archived is the month a card in the archive was archived in, as
+	// YYYY-MM. Such a card is off the board and cannot be changed.
+	Archived string `json:"archived,omitempty"`
+}
+
+// archivedJSON is a card in the archive as the list of the archive shows
+// it, like kard list --archived --json.
+type archivedJSON struct {
+	board.Archived
+	Title string `json:"title"`
 }
 
 func (s *Server) describe(ctx context.Context, l *registry.Loaded) boardJSON {
@@ -215,10 +249,11 @@ func (s *Server) describe(ctx context.Context, l *registry.Loaded) boardJSON {
 		Source:   string(l.Source),
 		Columns:  []columnJSON{},
 		Fields:   []fieldJSON{},
-		Cards:    []*board.Card{},
+		Cards:    []stateCard{},
 		Problems: []board.Problem{},
 		Me:       []string{},
 		People:   []people.Person{},
+		Agents:   []string{},
 	}
 	if id, err := people.Me(l.Root); err != nil {
 		out.UserError = err.Error()
@@ -266,7 +301,10 @@ func (s *Server) describe(ctx context.Context, l *registry.Loaded) boardJSON {
 	for _, f := range b.Config.AllFields() {
 		out.Fields = append(out.Fields, fieldJSON{Name: f.Name, Title: f.Label(), Type: string(f.Type), Values: f.Values})
 	}
-	out.Cards = append(out.Cards, b.Cards...)
+	for _, c := range b.Cards {
+		out.Cards = append(out.Cards, withState(b, c))
+	}
+	out.Agents = append(out.Agents, b.Config.Agents...)
 	out.People = s.knownPeople(ctx, b)
 	if out.User != nil {
 		out.Me = b.Aliases(out.User.Name)
@@ -297,8 +335,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/state", s.handleState)
 	mux.HandleFunc("GET /api/card", s.handleCard)
 	mux.HandleFunc("GET /api/history", s.handleHistory)
+	mux.HandleFunc("GET /api/archive", s.handleArchive)
+	mux.HandleFunc("GET /api/file", s.handleFile)
 	mux.HandleFunc("GET /api/events", s.handleEvents)
 	mux.HandleFunc("POST /api/action", s.handleAction)
+	mux.HandleFunc("POST /api/attach", s.handleAttach)
 	mux.HandleFunc("POST /api/sync", s.handleSync)
 	mux.Handle("GET /", http.FileServerFS(web))
 	return guard(mux)
@@ -373,19 +414,97 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, state)
 }
 
+// handleCard returns one card, like kard show --json: a card on the board,
+// or else one in the archive.
 func (s *Server) handleCard(w http.ResponseWriter, r *http.Request) {
 	boardID, cardID := r.URL.Query().Get("board"), r.URL.Query().Get("id")
 	l, ok := registry.Find(registry.Load(s.known(false)), boardID)
-	if !ok {
+	if !ok || l.Board == nil {
 		http.Error(w, fmt.Sprintf("no board %q", boardID), http.StatusNotFound)
 		return
 	}
-	c, ok := l.Board.Card(cardID)
-	if !ok {
+	var out cardJSON
+	if c, ok := l.Board.Card(cardID); ok {
+		out = cardJSON{Board: boardID, stateCard: withState(l.Board, c), Body: c.Body,
+			Activity: l.Board.Activity(c.ID), Files: l.Board.Files(c.ID)}
+	} else if a, ok := l.Board.Archived(cardID); ok {
+		c, entries, files, err := l.Board.ReadArchived(a.ID)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		out = cardJSON{Board: boardID, stateCard: stateCard{Card: c}, Body: c.Body,
+			Activity: entries, Files: files, Archived: a.Month}
+	} else {
 		http.Error(w, fmt.Sprintf("no card %q on board %s", cardID, boardID), http.StatusNotFound)
 		return
 	}
-	writeJSON(w, cardJSON{Board: boardID, Card: c, Body: c.Body})
+	if out.Activity == nil {
+		out.Activity = []board.Entry{}
+	}
+	if out.Files == nil {
+		out.Files = []board.File{}
+	}
+	writeJSON(w, out)
+}
+
+// filesOf returns the files of a card on the board, or else of one in the
+// archive, and the card's id.
+func filesOf(b *board.Board, id string) ([]board.File, string, bool) {
+	if c, ok := b.Card(id); ok {
+		return b.Files(c.ID), c.ID, true
+	}
+	if a, ok := b.Archived(id); ok {
+		if _, _, files, err := b.ReadArchived(a.ID); err == nil {
+			return files, a.ID, true
+		}
+	}
+	return nil, "", false
+}
+
+// handleFile serves one file of a card, on the board or in the archive.
+// Only a name that kard lists among the card's files is served, so no path
+// can lead elsewhere. What the file holds is the board's, not the page's:
+// it is shown in a sandbox where no script runs.
+func (s *Server) handleFile(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	l, ok := registry.Find(registry.Load(s.known(false)), q.Get("board"))
+	if !ok || l.Board == nil {
+		http.Error(w, fmt.Sprintf("no board %q", q.Get("board")), http.StatusNotFound)
+		return
+	}
+	files, id, ok := filesOf(l.Board, q.Get("card"))
+	if !ok {
+		http.Error(w, fmt.Sprintf("no card %q on board %s", q.Get("card"), q.Get("board")), http.StatusNotFound)
+		return
+	}
+	i := slices.IndexFunc(files, func(f board.File) bool { return f.Name == q.Get("name") })
+	if i < 0 {
+		http.Error(w, fmt.Sprintf("card %s has no file %q", id, q.Get("name")), http.StatusNotFound)
+		return
+	}
+	f := files[i]
+	path := filepath.Join(l.Board.Root, filepath.FromSlash(f.Path))
+	// A link put there since the board was read is not followed.
+	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
+		http.Error(w, fmt.Sprintf("card %s has no file %q", id, f.Name), http.StatusNotFound)
+		return
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox")
+	h.Set("Content-Disposition", "inline; filename*=UTF-8''"+url.PathEscape(f.Name))
+	http.ServeContent(w, r, f.Name, info.ModTime(), file)
 }
 
 // handleHistory returns the Git history of a board, or of one of its cards.
@@ -403,18 +522,45 @@ func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	cardPath := ""
 	if id := q.Get("card"); id != "" {
-		c, ok := l.Board.Card(id)
-		if !ok {
+		// A card in the archive has its history too: it is followed back
+		// from where it lies now.
+		if c, ok := l.Board.Card(id); ok {
+			cardPath = c.Path
+		} else if c, _, _, err := l.Board.ReadArchived(id); err == nil {
+			cardPath = c.Path
+		} else {
 			http.Error(w, fmt.Sprintf("no card %q on board %s", id, q.Get("board")), http.StatusNotFound)
 			return
 		}
-		cardPath = c.Path
 	}
 	columns := make([]string, len(l.Board.Config.Columns))
 	for i, c := range l.Board.Config.Columns {
 		columns[i] = c.ID
 	}
 	writeJSON(w, gitlog.Read(r.Context(), l.Board.Root, columns, cardPath, limit))
+}
+
+// handleArchive lists the cards in the archive of a board, the newest month
+// first, like kard list --archived.
+func (s *Server) handleArchive(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("board")
+	l, ok := registry.Find(registry.Load(s.known(false)), id)
+	if !ok || l.Board == nil || l.Board.Config == nil {
+		http.Error(w, fmt.Sprintf("no board %q", id), http.StatusNotFound)
+		return
+	}
+	out := struct {
+		Board string         `json:"board"`
+		Cards []archivedJSON `json:"cards"`
+	}{Board: id, Cards: []archivedJSON{}}
+	for _, a := range l.Board.ArchivedCards() {
+		row := archivedJSON{Archived: a, Title: a.ID}
+		if c, _, _, err := l.Board.ReadArchived(a.ID); err == nil {
+			row.Title = c.Title
+		}
+		out.Cards = append(out.Cards, row)
+	}
+	writeJSON(w, out)
 }
 
 // ── Changing ────────────────────────────────────────────────────────────────
@@ -424,9 +570,13 @@ func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 type actionRequest struct {
 	Board string `json:"board"`
 	Card  string `json:"card"`
-	// Action is move, take, done, assign, unassign or set.
+	// Action is move, take, done, assign, unassign, set, comment, ask,
+	// detach, archive or restore.
 	Action string `json:"action"`
-	// Column is the target of move.
+	// Cards are more cards for archive. Without Card and Cards, archive
+	// takes every finished card, like kard archive.
+	Cards []string `json:"cards"`
+	// Column is the target of move, and of restore if set.
 	Column string `json:"column"`
 	// People are the names for assign and unassign.
 	People []string `json:"people"`
@@ -438,6 +588,12 @@ type actionRequest struct {
 	// was read: if the file changed since, nothing is saved.
 	Text *board.Text `json:"text"`
 	Base string      `json:"base"`
+	// Message is the text of a comment or a question.
+	Message string `json:"message"`
+	// To names whom a question is for, looked up as for assign.
+	To []string `json:"to"`
+	// Files names the files to detach.
+	Files []string `json:"files"`
 	// Force overrides the rules that protect other people's cards and
 	// required fields, like --force.
 	Force bool `json:"force"`
@@ -448,12 +604,37 @@ type actionError struct {
 	// Refused is true if a rule of the board forbids the action and Force
 	// would do it anyway.
 	Refused bool `json:"refused,omitempty"`
+	// Candidates are the people a name fits when it fits more than one.
+	Candidates []people.Person `json:"candidates,omitempty"`
 }
 
 func fail(w http.ResponseWriter, status int, err error, refused bool) {
+	out := actionError{Error: err.Error(), Refused: refused}
+	var ambiguous *people.AmbiguousError
+	if errors.As(err, &ambiguous) {
+		out.Candidates = ambiguous.Candidates
+	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(actionError{Error: err.Error(), Refused: refused})
+	_ = json.NewEncoder(w).Encode(out)
+}
+
+// prepare reads the board afresh, so a change sees the files as they are
+// now. With sync: push it also pulls, so the change is built from what the
+// others have done meanwhile. It answers the request itself if it fails.
+func (s *Server) prepare(w http.ResponseWriter, r *http.Request, id string) (*board.Board, bool) {
+	l, ok := registry.Find(registry.Load(s.known(false)), id)
+	if !ok {
+		fail(w, http.StatusNotFound, fmt.Errorf("no board %q", id), false)
+		return nil, false
+	}
+	b, err := gitsync.Prepare(r.Context(), l.Board)
+	if err != nil {
+		s.broadcast() // pulling may have changed files even though it failed later
+		fail(w, http.StatusBadRequest, err, false)
+		return nil, false
+	}
+	return b, true
 }
 
 func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
@@ -469,24 +650,78 @@ func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 
-	// Read the board afresh: the change must see the files as they are now.
-	l, ok := registry.Find(registry.Load(s.known(false)), req.Board)
+	b, ok := s.prepare(w, r, req.Board)
 	if !ok {
-		fail(w, http.StatusNotFound, fmt.Errorf("no board %q", req.Board), false)
 		return
 	}
-	// With sync: push this pulls, so the action is built from what the
-	// others have done meanwhile.
-	b, err := gitsync.Prepare(r.Context(), l.Board)
-	if err != nil {
-		s.broadcast() // pulling may have changed files even though it failed later
-		fail(w, http.StatusBadRequest, err, false)
-		return
-	}
+	ctx := r.Context()
 	me, userErr := people.Me(b.Root)
 	user := me.Name
 
+	switch req.Action {
+	case "comment", "ask":
+		if userErr != nil {
+			fail(w, http.StatusBadRequest, fmt.Errorf("kard must know who writes: %w", userErr), false)
+			return
+		}
+		e := board.Entry{Kind: board.KindComment, Text: req.Message, Author: user, Time: time.Now()}
+		if req.Action == "ask" {
+			e.Kind = board.KindQuestion
+			names, err := people.ResolveAll(req.To, s.knownPeople(ctx, b))
+			if err != nil {
+				fail(w, http.StatusBadRequest, err, false)
+				return
+			}
+			for _, n := range names {
+				if !b.HasPerson(e.To, n) {
+					e.To = append(e.To, n)
+				}
+			}
+		} else if len(req.To) > 0 {
+			fail(w, http.StatusBadRequest, errors.New("only a question is for someone"), false)
+			return
+		}
+		res, err := gitsync.AddEntry(ctx, b, req.Card, e)
+		if res != nil {
+			s.answer(w, entryResult{EntryResult: res, Warning: warning(err)})
+			return
+		}
+		s.refuse(w, err, userErr)
+		return
+	case "detach":
+		res, err := gitsync.Detach(ctx, b, req.Card, req.Files, board.DetachOptions{User: user, Force: req.Force})
+		if res != nil {
+			s.answer(w, filesResult{FilesResult: res, Warning: warning(err)})
+			return
+		}
+		s.refuse(w, err, userErr)
+		return
+	case "archive", "restore":
+		var res *gitsync.ArchiveOutcome
+		var err error
+		if req.Action == "archive" {
+			var ids []string
+			if req.Card != "" {
+				ids = append(ids, req.Card)
+			}
+			ids = append(ids, req.Cards...)
+			res, err = gitsync.Archive(ctx, b, ids, time.Now().Format("2006-01"))
+		} else {
+			res, err = gitsync.Restore(ctx, b, req.Card, req.Column)
+		}
+		if res != nil {
+			if res.Cards == nil {
+				res.Cards = []board.ArchiveResult{}
+			}
+			s.answer(w, archiveResult{ArchiveOutcome: res, Warning: warning(err)})
+			return
+		}
+		s.refuse(w, err, userErr)
+		return
+	}
+
 	var ch board.Change
+	var err error
 	switch req.Action {
 	case "move":
 		if req.Column == "" {
@@ -503,12 +738,12 @@ func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
 		ch, err = b.DoneChange()
 	case "assign":
 		var names []string
-		if names, err = people.ResolveAll(req.People, s.knownPeople(r.Context(), b)); err == nil {
+		if names, err = people.ResolveAll(req.People, s.knownPeople(ctx, b)); err == nil {
 			ch, err = b.AssignChange(req.Card, names, req.Add)
 		}
 	case "unassign":
 		var names []string
-		if names, err = people.ResolveAll(req.People, s.knownPeople(r.Context(), b)); err == nil {
+		if names, err = people.ResolveAll(req.People, s.knownPeople(ctx, b)); err == nil {
 			ch = b.UnassignChange(req.Card, names)
 		}
 	case "set":
@@ -517,7 +752,7 @@ func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
 		}
 		set := req.Set
 		if err == nil {
-			set, err = people.ResolveSet(b.Config, req.Set, s.knownPeople(r.Context(), b))
+			set, err = people.ResolveSet(b.Config, req.Set, s.knownPeople(ctx, b))
 		}
 		ch = board.Change{Set: set, Text: req.Text, Base: req.Base}
 	default:
@@ -529,19 +764,37 @@ func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
 	}
 	ch.User, ch.Force = user, req.Force
 
-	res, err := gitsync.Change(r.Context(), b, req.Card, ch)
+	res, err := gitsync.Change(ctx, b, req.Card, ch)
+	if res != nil {
+		s.answer(w, actionResult{Result: res, Warning: warning(err)})
+		return
+	}
+	s.refuse(w, err, userErr)
+}
+
+// warning is what the answer to an action that happened says about err: a
+// change that is committed but could not be pushed.
+func warning(err error) string {
+	if err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+// answer tells the page that the action happened, and the other open pages
+// that something changed.
+func (s *Server) answer(w http.ResponseWriter, out any) {
+	s.broadcast()
+	writeJSON(w, out)
+}
+
+// refuse says why an action did not happen. userErr is why kard does not
+// know the user, if it does not.
+func (s *Server) refuse(w http.ResponseWriter, err, userErr error) {
 	var refused *board.RefusedError
 	var conflict *gitsync.ConflictError
 	var stale *board.StaleError
 	switch {
-	case res != nil:
-		// The change happened. If it could not be pushed, the answer says so.
-		out := actionResult{Result: res}
-		if err != nil {
-			out.Warning = err.Error()
-		}
-		s.broadcast()
-		writeJSON(w, out)
 	case errors.As(err, &conflict):
 		s.broadcast() // the card is now where the others put it
 		fail(w, http.StatusConflict, err, false)
@@ -565,6 +818,98 @@ type actionResult struct {
 	*gitsync.Result
 	// Warning is set if the change is committed but could not be pushed.
 	Warning string `json:"warning,omitempty"`
+}
+
+// entryResult is the answer to a comment or a question that was written.
+type entryResult struct {
+	*gitsync.EntryResult
+	Warning string `json:"warning,omitempty"`
+}
+
+// filesResult is the answer to files that were attached or detached.
+type filesResult struct {
+	*gitsync.FilesResult
+	Warning string `json:"warning,omitempty"`
+}
+
+// archiveResult is the answer to cards that were archived or restored.
+type archiveResult struct {
+	*gitsync.ArchiveOutcome
+	Warning string `json:"warning,omitempty"`
+}
+
+// maxUpload is how large a request to attach files may be. Files are sent
+// as base64 inside JSON, which is a third larger than the files. A file over
+// board.MaxFileSize needs force anyway.
+const maxUpload = 64 << 20
+
+// attachRequest carries files to attach to a card, like kard attach.
+type attachRequest struct {
+	Board string `json:"board"`
+	Card  string `json:"card"`
+	Files []struct {
+		Name string `json:"name"`
+		// Data is the content, as base64 in the JSON.
+		Data []byte `json:"data"`
+	} `json:"files"`
+	// Force attaches a file over 5 MB, like --force.
+	Force bool `json:"force"`
+}
+
+// handleAttach attaches uploaded files to a card. They are written to a
+// directory of their own under their names and handed to the same function
+// as kard attach, which checks the names and copies them to the card.
+func (s *Server) handleAttach(w http.ResponseWriter, r *http.Request) {
+	var req attachRequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxUpload))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		fail(w, http.StatusBadRequest, fmt.Errorf("cannot read the request (at most %s at once): %w", board.FormatSize(maxUpload*3/4), err), false)
+		return
+	}
+	if len(req.Files) == 0 {
+		fail(w, http.StatusBadRequest, errors.New("no file named"), false)
+		return
+	}
+	tmp, err := os.MkdirTemp("", "kard-attach-")
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err, false)
+		return
+	}
+	defer os.RemoveAll(tmp)
+	var sources []string
+	for i, f := range req.Files {
+		// The name becomes the file's name on the card. It must not lead
+		// out of its directory; everything else kard attach checks.
+		if f.Name == "" || f.Name == "." || f.Name == ".." || strings.ContainsAny(f.Name, `/\`) || filepath.Base(f.Name) != f.Name {
+			fail(w, http.StatusBadRequest, fmt.Errorf("%q is not a plain file name", f.Name), false)
+			return
+		}
+		dir := filepath.Join(tmp, strconv.Itoa(i))
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			fail(w, http.StatusInternalServerError, err, false)
+			return
+		}
+		path := filepath.Join(dir, f.Name)
+		if err := os.WriteFile(path, f.Data, 0o600); err != nil {
+			fail(w, http.StatusBadRequest, fmt.Errorf("cannot take %q: %w", f.Name, err), false)
+			return
+		}
+		sources = append(sources, path)
+	}
+
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	b, ok := s.prepare(w, r, req.Board)
+	if !ok {
+		return
+	}
+	res, err := gitsync.Attach(r.Context(), b, req.Card, sources, board.AttachOptions{Force: req.Force})
+	if res != nil {
+		s.answer(w, filesResult{FilesResult: res, Warning: warning(err)})
+		return
+	}
+	s.refuse(w, err, nil)
 }
 
 // handleSync pulls and pushes one board with sync: push, like `kard sync`.
@@ -720,8 +1065,25 @@ func (s *Server) Watch(ctx context.Context, every time.Duration) {
 	}
 }
 
+// noteDir notes the visible files in dir, not looking deeper.
+func noteDir(dir string, note func(string, fs.FileInfo)) {
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, f := range files {
+		if f.IsDir() || strings.HasPrefix(f.Name(), ".") {
+			continue
+		}
+		if info, err := f.Info(); err == nil {
+			note(filepath.Join(dir, f.Name()), info)
+		}
+	}
+}
+
 // fingerprint sums up what is on disk: which boards are known, and for each
-// one its board.yaml and the files of its directories one level down.
+// one its board.yaml, the files of its directories one level down, the
+// files of each card in files/<card>/, and which cards are in the archive.
 func (s *Server) fingerprint() string {
 	h := sha1.New()
 	note := func(path string, info fs.FileInfo) {
@@ -754,7 +1116,22 @@ func (s *Server) fingerprint() string {
 				continue
 			}
 			for _, f := range files {
-				if f.IsDir() || strings.HasPrefix(f.Name(), ".") {
+				if strings.HasPrefix(f.Name(), ".") {
+					continue
+				}
+				if f.IsDir() {
+					switch d.Name() {
+					case board.FilesDir:
+						// The files of a card lie one level deeper.
+						noteDir(filepath.Join(path, f.Name()), note)
+					case board.ArchiveDir:
+						// An archived card does not change; it comes and
+						// goes. Its name in its month is enough.
+						cards, _ := os.ReadDir(filepath.Join(path, f.Name()))
+						for _, c := range cards {
+							fmt.Fprintf(h, "archived %s/%s\n", f.Name(), c.Name())
+						}
+					}
 					continue
 				}
 				if info, err := f.Info(); err == nil {

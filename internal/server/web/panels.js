@@ -1,20 +1,38 @@
-// The panel on the right, which shows one of three things: a card, the
-// history, or what is wrong. And the notice at the bottom of the page.
+// The panel on the right, which shows one of four things: a card, the
+// history, the archive, or what is wrong. And the notice at the bottom of
+// the page.
 
 import { html, cls, useEffect, useRef, useState } from "./preact.js";
-import { t, ago, LOCALE } from "./texts.js";
+import { t, ago, size, month, LOCALE } from "./texts.js";
 import { render as markdown } from "./md.js";
-import { state, refresh, visibleBoards, people, me, isMe, personOf, personName, colourOf } from "./state.js";
-import { act, openCard } from "./api.js";
+import { state, refresh, visibleBoards, people, me, isMe, isAgent, personOf, personName, colourOf, fileURL, pictureOn } from "./state.js";
+import { act, attach, openCard, openArchive } from "./api.js";
 import { Icon, Dot, Who, code } from "./parts.js";
+import { hasFiles } from "./board.js";
 import { Fields, isEditing, startEditing, textOf, TitleInput, FormButtons } from "./fields.js";
 
-// Panel is the frame the three share: a bar along the top that says where
+// Panel is the frame the four share: a bar along the top that says where
 // one is and holds the button that closes it, the heading, and the content
 // in sections that run across the whole panel.
 // foot, if given, is a footer that stays at the bottom of the panel.
-function Panel({ kind = "", label, where, title, foot = null, onClose, children }) {
-  return html`<aside class=${cls("panel", kind)} aria-label=${label}>
+// onFiles, if given, takes files dropped onto the panel.
+function Panel({ kind = "", label, where, title, foot = null, onClose, onFiles = null, children }) {
+  const [over, setOver] = useState(false);
+  const dragOver = (e) => {
+    if (!onFiles || !hasFiles(e)) return;
+    e.preventDefault(); // this is what allows the drop
+    e.dataTransfer.dropEffect = "copy";
+    setOver(true);
+  };
+  const dragLeave = (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false); };
+  const drop = (e) => {
+    if (!onFiles || !hasFiles(e)) return;
+    e.preventDefault();
+    setOver(false);
+    onFiles(e.dataTransfer.files);
+  };
+  return html`<aside class=${cls("panel", kind, over && "is-drop")} aria-label=${label}
+    onDragOver=${dragOver} onDragLeave=${dragLeave} onDrop=${drop}>
     <div class="panel-bar">
       <div class="panel-where">${where}</div>
       <button class="panel-close" type="button" aria-label=${t.close} title=${t.close} onClick=${onClose}>×</button>
@@ -25,12 +43,15 @@ function Panel({ kind = "", label, where, title, foot = null, onClose, children 
   </aside>`;
 }
 
+// Notice says what went wrong, and offers to do a refused action anyway.
+// With ask, it is a question before something is done: retry is then that
+// thing, and label names it.
 export function Notice() {
-  const { text, retry } = state.notice;
+  const { text, retry, label = t.anyway, ask = false } = state.notice;
   const close = () => { state.notice = null; refresh(); };
-  return html`<div class="notice" role="alert">
+  return html`<div class=${cls("notice", ask && "is-ask")} role=${ask ? "alertdialog" : "alert"}>
     <span class="notice-text">${text}</span>
-    ${retry && html`<button type="button" class="notice-button is-primary" onClick=${retry}>${t.anyway}</button>`}
+    ${retry && html`<button type="button" class="notice-button is-primary" onClick=${retry}>${label}</button>`}
     <button type="button" class="notice-button" onClick=${close}>${retry ? t.cancel : t.dismiss}</button>
   </div>`;
 }
@@ -69,6 +90,8 @@ function describe(change, board) {
     case "moved": return t.hMoved(column(change.from), column(change.to)) + also;
     case "added": return t.hAdded(column(change.to));
     case "removed": return t.hRemoved(column(change.from));
+    case "archived": return t.hArchived(column(change.from));
+    case "restored": return t.hRestored(column(change.to)) + also;
     case "renamed": return t.hRenamed(change.was) + also;
     default: return t.hEdited;
   }
@@ -86,7 +109,7 @@ function HistoryRow({ board, entry, inCard = false, project = false }) {
   // A card that moved, appeared or went away is the news itself: the row
   // names the card and says where it went. A commit that changed a card's
   // text says more in its own subject, so that leads and the card follows.
-  const placeChanged = one && ["moved", "added", "removed"].includes(one.kind);
+  const placeChanged = one && ["moved", "added", "removed", "archived", "restored"].includes(one.kind);
   let headline = entry.subject;
   let what;
   if (inCard && one) { headline = describe(one, board); what = entry.subject; }
@@ -118,11 +141,58 @@ export function History() {
   <//>`;
 }
 
+// Archive lists the archived cards of the shown boards, board by board,
+// the newest month first, like kard list --archived. A card opens to be
+// read, and brought back from there.
+export function Archive() {
+  const { lists } = state.archive;
+  const several = lists.length > 1;
+  const close = () => { state.archive = null; refresh(); };
+  const empty = lists.every((l) => l.cards.length === 0);
+  return html`<${Panel} kind="archive" label=${t.archive} title=${t.archive} onClose=${close}>
+    <p class="panel-note">${code(empty ? t.archiveEmpty : t.archiveNote)}</p>
+    ${lists.filter((l) => l.cards.length > 0).map(({ board, cards }) => {
+      const months = [...new Set(cards.map((c) => c.month))];
+      return html`
+        ${several && html`<h2 key=${board.key} class="issues-group"><${Dot} colour=${colourOf(board)} />${board.name}</h2>`}
+        ${months.map((m) => {
+          const inMonth = cards.filter((c) => c.month === m);
+          return html`<h2 key=${board.key + "/" + m} class="panel-section"><span>${month(m)}</span><span class="panel-count">${String(inMonth.length)}</span></h2>
+            ${inMonth.map((c) => html`<button key=${board.key + "/" + c.id} type="button" class="arch-row" onClick=${() => openCard(board, c)}>
+              <strong>${code(c.title)}</strong><span>${c.id}</span>
+            </button>`)}`;
+        })}`;
+    })}
+  <//>`;
+}
+
+// Archived shows what can be done with an archived card: nothing but
+// bringing it back, to the column it came from or to another, like
+// kard restore.
+function Archived({ board, card }) {
+  const to = (e) => { if (e.target.value) act(board, card.id, "restore", { column: e.target.value }); };
+  return html`<div class="act">
+    <p class="panel-note">${t.archivedOn(month(card.archived))}</p>
+    ${board.writable && html`<div class="act-row">
+      <button type="button" class="act-button is-primary" onClick=${() => act(board, card.id, "restore")}>${t.restore}</button>
+      <span class="act-pick"><select class="act-select" aria-label=${t.restoreTo} value="" onChange=${to}>
+        <option value="">${t.restoreTo + " …"}</option>
+        ${board.columns.map((c) => html`<option key=${c.id} value=${c.id}>${c.title}</option>`)}
+      </select></span>
+    </div>`}
+  </div>`;
+}
+
 // Detail shows the open card: where it lies, what can be done with it, its
-// fields (see fields.js), what is wrong with it, its text and its own history.
+// fields (see fields.js), what is wrong with it, its text and its own
+// history. A card in the archive is shown the same way, but cannot be
+// changed: it can only be brought back.
 export function Detail() {
   const card = state.open.detail;
-  const board = state.data.boards.find((b) => b.id === card.board);
+  const live = state.data.boards.find((b) => b.id === card.board);
+  // For an archived card the board is read only: no field, file or
+  // comment can change, as kard refuses to change it.
+  const board = live && card.archived ? { ...live, writable: false } : live;
   const column = board?.columns.find((c) => c.id === card.column);
   const close = () => { state.open = null; state.edit = null; refresh(); };
 
@@ -132,12 +202,17 @@ export function Detail() {
   // the form.
   const editing = !!board && isEditing(board, card);
   const body = textOf(card);
-  const where = html`${board && html`<span class="panel-project"><${Dot} colour=${colourOf(board)} />${board.name}</span><span aria-hidden="true">·</span>`}<span>${column?.title ?? card.column}</span>`;
+  const place = card.archived
+    ? html`<button type="button" class="panel-back" onClick=${openArchive}>${t.archive}</button><span aria-hidden="true">·</span><span>${month(card.archived)}</span>`
+    : html`<span>${column?.title ?? card.column}</span>`;
+  const where = html`${board && html`<span class="panel-project"><${Dot} colour=${colourOf(board)} />${board.name}</span><span aria-hidden="true">·</span>`}${place}`;
   // Who the card belongs to is the first row of the fields, and can be
   // changed there at once, while kard may change the card.
   const changeable = !!board?.writable && !board.git?.dirty?.includes(card.id);
   const who = changeable && html`<${People} key=${board.key + "/" + card.id} board=${board} card=${card} />`;
   const log = state.open.log;
+  // Pictures in the text and in comments are the board's own files.
+  const picture = board && pictureOn(board);
 
   // The panel lies over the board. If it covers the card that was opened,
   // the columns get room behind the last one (see .is-room) and the board
@@ -153,15 +228,128 @@ export function Detail() {
     requestAnimationFrame(() => el.closest(".shell-main")?.scrollBy({ left: covered, behavior: "smooth" }));
   }, [card.board, card.id]);
 
-  return html`<${Panel} kind=${editing ? "is-editing" : ""} label=${card.title} where=${where} foot=${html`<span class="panel-file" title=${card.path}>${card.path}</span>${editing && html`<${FormButtons} />`}`} title=${editing ? html`<${TitleInput} card=${card} />` : code(card.title)} onClose=${close}>
-    ${board && html`<${Actions} key=${board.key + "/" + card.id} board=${board} card=${card} column=${column} />`}
+  return html`<${Panel} kind=${editing ? "is-editing" : ""} label=${card.title} where=${where} foot=${html`<span class="panel-file" title=${card.path}>${card.path}</span>${editing && html`<${FormButtons} />`}`} title=${editing ? html`<${TitleInput} card=${card} />` : code(card.title)} onClose=${close}
+    onFiles=${board?.writable && !editing ? (files) => attach(board, card.id, files) : null}>
+    ${board && (card.archived
+      ? html`<${Archived} board=${live} card=${card} />`
+      : html`<${Actions} key=${board.key + "/" + card.id} board=${board} card=${card} column=${column} />`)}
     ${board && html`<${Fields} board=${board} card=${card} people=${who || null} />`}
     ${(card.problems ?? []).length > 0 && html`<ul class="detail-problems">${card.problems.map((p) => html`<li>${`${p.code} ${p.message}`}</li>`)}</ul>`}
-    ${!editing && html`<div class="md" dangerouslySetInnerHTML=${{ __html: markdown(body) }}></div>`}
+    ${!editing && html`<div class="md" dangerouslySetInnerHTML=${{ __html: markdown(body, picture) }}></div>`}
+    ${!editing && board && html`<${Files} board=${board} card=${card} />`}
+    ${!editing && board && html`<${Activity} key=${board.key + "/" + card.id} board=${board} card=${card} picture=${picture} />`}
     ${!editing && board && log?.available && log.entries.length > 0 && html`
       <h2 class="panel-section">${t.history}</h2>
       <ul class="hist-list">${log.entries.map((entry) => html`<${HistoryRow} board=${board} entry=${entry} inCard />`)}</ul>`}
   <//>`;
+}
+
+// PICTURE says which files the panel shows as pictures, by their ending.
+const PICTURE = /\.(png|jpe?g|gif|webp|avif|svg|bmp)$/i;
+
+// Files shows what is attached to the card: pictures as pictures, other
+// files as a line each. Each can be taken off, like kard detach; files
+// dropped onto the panel or picked here are attached, like kard attach.
+function Files({ board, card }) {
+  const pick = useRef(null);
+  const files = card.files ?? [];
+  if (!board.writable && files.length === 0) return null;
+  const url = (f) => fileURL(board, card.id, f.name);
+  const detach = (f) => html`<button type="button" class="file-detach" aria-label=${t.detach(f.name)} title=${t.detach(f.name)}
+    onClick=${() => act(board, card.id, "detach", { files: [f.name] })}>×</button>`;
+  const pictures = files.filter((f) => PICTURE.test(f.name));
+  const others = files.filter((f) => !PICTURE.test(f.name));
+  const chosen = (e) => { attach(board, card.id, e.target.files); e.target.value = ""; };
+
+  return html`
+    <h2 class="panel-section">
+      <span>${t.files}</span>${files.length > 0 && html`<span class="panel-count">${String(files.length)}</span>`}
+      ${board.writable && html`<button type="button" class="file-pick" title=${t.attachHint} onClick=${() => pick.current?.click()}>
+        <${Icon} name="clip" /><span>${t.attach}</span></button>
+        <input ref=${pick} type="file" multiple hidden onChange=${chosen} />`}
+    </h2>
+    ${files.length === 0 && html`<p class="file-hint">${t.attachHint}</p>`}
+    ${pictures.length > 0 && html`<div class="file-pictures">${pictures.map((f) => html`<figure key=${f.name} class="file-picture">
+      <a href=${url(f)} target="_blank" rel="noopener"><img src=${url(f)} alt=${f.name} loading="lazy" /></a>
+      <figcaption class="file-line"><span class="file-name" title=${f.path}>${f.name}</span><span class="file-size">${size(f.size)}</span>${board.writable && detach(f)}</figcaption>
+    </figure>`)}</div>`}
+    ${others.length > 0 && html`<ul class="file-list">${others.map((f) => html`<li key=${f.name} class="file-line">
+      <${Icon} name="file" />
+      <a class="file-name" href=${url(f)} target="_blank" rel="noopener" title=${f.path}>${f.name}</a>
+      <span class="file-size">${size(f.size)}</span>${board.writable && detach(f)}
+    </li>`)}</ul>`}`;
+}
+
+// openQuestion returns the index of the question the card waits on: the
+// last one an agent asked, while the card is waiting.
+function openQuestion(board, card) {
+  if (card.state !== "waiting") return -1;
+  const entries = card.activity ?? [];
+  for (let i = entries.length - 1; i >= 0; i--) {
+    if (entries[i].kind === "question" && isAgent(board, entries[i].author)) return i;
+  }
+  return -1;
+}
+
+// Activity is what was said about the card, oldest first, and below it a
+// field to say something: a comment, or a question, like kard comment and
+// kard ask. The question the card waits on carries the highlighter.
+function Activity({ board, card, picture }) {
+  const entries = card.activity ?? [];
+  const open = openQuestion(board, card);
+  const who = (id) => html`<${Who} person=${personOf(board, id)} mine=${isMe(board, id)} agent=${isAgent(board, id)} />`;
+  if (!board.writable && entries.length === 0) return null;
+
+  return html`
+    <h2 class="panel-section"><span>${t.activity}</span>${entries.length > 0 && html`<span class="panel-count">${String(entries.length)}</span>`}</h2>
+    ${entries.length > 0 && html`<ol class="talk-list">${entries.map((e, i) => html`<li key=${i} class=${cls("talk", i === open && "is-open")}>
+      <div class="talk-head">
+        <${Who} person=${personOf(board, e.author)} mine=${isMe(board, e.author)} agent=${isAgent(board, e.author)} named />
+        ${e.kind === "question" && html`<span class="talk-kind" title=${i === open ? t.openQuestion : undefined}>${t.question}</span>`}
+        ${(e.to ?? []).length > 0 && html`<span class="talk-to"><span aria-hidden="true">→</span>${e.to.map(who)}</span>`}
+        <time class="talk-time" datetime=${e.time} title=${new Date(e.time).toLocaleString(LOCALE)}>${ago(e.time)}</time>
+      </div>
+      <div class="md talk-text" dangerouslySetInnerHTML=${{ __html: markdown(e.text, picture) }}></div>
+    </li>`)}</ol>`}
+    ${board.writable && html`<${Say} board=${board} card=${card} />`}`;
+}
+
+// Say is the field below the activity. A comment changes nothing about the
+// card; a question is for whom "for whom" names, or for whoever sees it.
+// Cmd or Ctrl and Enter sends. What was typed stays until it is sent.
+function Say({ board, card }) {
+  const [text, setText] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [to, setTo] = useState("");
+  const list = "talk-people-" + state.data.boards.indexOf(board);
+  const send = (e) => {
+    e.preventDefault();
+    if (!text.trim()) return;
+    const extra = { message: text };
+    if (asking) extra.to = to.split(",").map((n) => n.trim()).filter(Boolean);
+    act(board, card.id, asking ? "ask" : "comment", extra, false, () => { setText(""); setTo(""); setAsking(false); });
+  };
+  const keyDown = (e) => {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.target.form.requestSubmit(); }
+    if (e.key === "Escape") { e.stopPropagation(); e.target.blur(); }
+  };
+  const tab = (on, label, click) => html`<button type="button" class=${on ? "is-on" : ""} aria-pressed=${String(on)} onClick=${click}>${label}</button>`;
+
+  return html`<form class="talk-form" onSubmit=${send}>
+    ${!me(board) && html`<p class="panel-note">${code(t.mineHint)}</p>`}
+    <textarea class="field-textarea talk-input" rows="3" value=${text} spellcheck="true"
+      placeholder=${asking ? t.questionHint : t.commentHint} aria-label=${asking ? t.question : t.comment}
+      onInput=${(e) => setText(e.target.value)} onKeyDown=${keyDown}></textarea>
+    <div class="talk-row">
+      <div class="field-segments" role="group" aria-label=${t.activity}>
+        ${tab(!asking, t.comment, () => setAsking(false))}${tab(asking, t.question, () => setAsking(true))}
+      </div>
+      ${asking && html`<input class="act-input" type="text" value=${to} placeholder=${t.askTo} aria-label=${t.askTo}
+        list=${list} autocomplete="off" onInput=${(e) => setTo(e.target.value)} />
+        <datalist id=${list}>${board.people.map((p) => html`<option key=${p.id} value=${p.id} label=${p.name || undefined}></option>`)}</datalist>`}
+      <button type="submit" class="act-button is-primary talk-send" disabled=${!text.trim()}>${asking ? t.ask : t.comment}</button>
+    </div>
+  </form>`;
 }
 
 // Actions shows what can be done with the open card: on its way through
@@ -185,6 +373,7 @@ function Actions({ board, card, column }) {
     <div class="act-row">
       ${canTake && html`<button type="button" class="act-button is-primary" onClick=${() => act(board, card.id, "take")}>${t.take}</button>`}
       ${done && !column?.done && html`<button type="button" class="act-button" onClick=${() => act(board, card.id, "done")}>${t.finish}</button>`}
+      ${column?.done && html`<button type="button" class="act-button" onClick=${() => act(board, card.id, "archive")}>${t.archive}</button>`}
       <span class="act-pick"><select class="act-select" aria-label=${t.moveTo} value="" onChange=${move}>
         <option value="">${t.moveTo + " …"}</option>
         ${board.columns.filter((c) => c.id !== card.column).map((c) => html`<option key=${c.id} value=${c.id}>${c.title}</option>`)}
@@ -230,7 +419,7 @@ function People({ board, card }) {
   return html`<form class="act-people" onSubmit=${add}>
     ${on.map((id) => {
       const who = personOf(board, id);
-      return html`<span key=${id} class="act-person"><${Who} person=${who} mine=${isMe(board, id)} named /><button
+      return html`<span key=${id} class="act-person"><${Who} person=${who} mine=${isMe(board, id)} agent=${isAgent(board, id)} named /><button
         type="button" class="act-remove" aria-label=${t.removePerson(personName(who))} title=${t.removePerson(personName(who))}
         onClick=${() => act(board, card.id, "unassign", { people: [id] })}>×</button></span>`;
     })}

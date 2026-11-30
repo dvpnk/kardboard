@@ -302,10 +302,10 @@ section { scroll-margin-top: 12px; }
     </div>
     <p class="tagline">A board made of Markdown files. The <code>kard</code> command keeps the rules, Git keeps the record.</p>
     <nav class="jump" aria-label="Sections">
-      <a class="go" href="#start">Start</a><a href="#settings">Settings</a><a href="#people">People</a><a href="#idea">Idea</a><a href="#card">Card</a><a href="#flow">Flow</a><a href="#git">Git</a><a href="#boards">Boards</a><a href="#open">Open</a>
+      <a class="go" href="#start">Start</a><a href="#settings">Settings</a><a href="#people">People</a><a href="#idea">Idea</a><a href="#card">Card</a><a href="#flow">Flow</a><a href="#agents">Agents</a><a href="#git">Git</a><a href="#boards">Boards</a><a href="#open">Open</a>
     </nav>
   </div>
-  <div class="label">System overview · v0.1.0 · 2026-11-16</div>
+  <div class="label">System overview · after v0.2.1 · 2026-11-30</div>
 </header>
 
 <!-- Start -->
@@ -496,6 +496,12 @@ kard assign export-as-pdf a
 │  └─ <span class="f">login-fails-…md</span>
 ├─ <span class="d">done/</span>
 │  └─ <span class="f">set-up-project.md</span>
+├─ <span class="d">activity/</span>   <span class="ig">← comments</span>
+│  └─ <span class="f">export-as-pdf.md</span>
+├─ <span class="d">files/</span>      <span class="ig">← attached</span>
+│  └─ <span class="d">export-as-pdf/</span>
+├─ <span class="d">archive/</span>    <span class="ig">← finished</span>
+│  └─ <span class="d">2026-11/</span>
 └─ <span class="ig">reference/  ignored</span></div>
     <div class="eq" aria-hidden="true">⇄</div>
     <div class="board">
@@ -559,13 +565,13 @@ The layout comes from …</pre>
       <div class="node ink">
         <span class="label">kard · rules from board.yaml</span>
         <div class="big">check → change → commit</div>
-        <div class="rules"><span>E01</span><span>E02</span><span>E03</span><span>E04</span><span>E05</span><span>E06</span><span>E07</span><span>E08</span><span>E09</span><span>E10</span><span>E11</span><span class="w">W01</span><span class="w">W02</span></div>
+        <div class="rules"><span>E01</span><span>E02</span><span>E03</span><span>E04</span><span>E05</span><span>E06</span><span>E07</span><span>E08</span><span>E09</span><span>E10</span><span>E11</span><span>E12</span><span>E13</span><span>E14</span><span class="w">W01</span><span class="w">W02</span></div>
       </div>
       <div class="down one"><i></i></div>
       <div class="storage">
         <div class="node"><span class="label">Files</span><div class="big">*.md in the column folder</div></div>
         <div class="arrow">→</div>
-        <div class="node"><span class="label">Git</span><div class="big">one commit</div><div class="small">only this one card</div></div>
+        <div class="node"><span class="label">Git</span><div class="big">one commit</div><div class="small">only what the action touches</div></div>
         <div class="arrow">⇅</div>
         <div class="node"><span class="label">Remote</span><div class="big">the team</div><div class="small">with <code>sync: push</code></div></div>
       </div>
@@ -605,6 +611,37 @@ The layout comes from …</pre>
       <div class="where">→ <span class="col-chip">done</span></div>
       <div class="mini"><div class="t">Export as PDF</div><div class="meta"><span class="b v">M</span><span class="mg me" title="arnold">AR</span><span class="mg" title="sly">SL</span></div></div>
       <div class="commit">move export-as-pdf: working_on -&gt; done</div>
+    </div>
+  </div>
+</section>
+
+<!-- 4b -->
+<section id="agents">
+  <div class="head"><h2>An agent's turn</h2><p class="sub">The column says what to do. The agent ends by moving the card on, or by asking. <code>kard</code> starts no agent: yours looks at the board.</p></div>
+  <div class="life">
+    <div class="step">
+      <div class="cmd">kard assign offline-mode vps-1</div>
+      <div class="where">stays <span class="col-chip">planning</span></div>
+      <div class="mini"><div class="t">Offline mode</div><div class="meta"><span class="b v">queued</span><span class="mg" title="vps-1, an agent">VP</span></div></div>
+      <div class="commit">assign offline-mode: vps-1</div>
+    </div>
+    <div class="step">
+      <div class="cmd">kard ask … --to arnold</div>
+      <div class="where">the agent asks</div>
+      <div class="mini"><div class="t">Offline mode</div><div class="meta"><span class="b v">waiting</span><span class="mg" title="vps-1, an agent">VP</span></div></div>
+      <div class="commit">ask offline-mode</div>
+    </div>
+    <div class="step now">
+      <div class="cmd">kard comment … "Only read."</div>
+      <div class="where">a person answers</div>
+      <div class="mini"><div class="t">Offline mode</div><div class="meta"><span class="b v">queued</span><span class="mg" title="vps-1, an agent">VP</span></div></div>
+      <div class="commit">comment offline-mode</div>
+    </div>
+    <div class="step">
+      <div class="cmd">kard move offline-mode plan_review</div>
+      <div class="where">→ <span class="col-chip">plan_review</span></div>
+      <div class="mini"><div class="t">Offline mode</div><div class="meta"><span class="mg" title="vps-1, an agent">VP</span></div></div>
+      <div class="commit">move offline-mode: planning -&gt; plan_review</div>
     </div>
   </div>
 </section>
@@ -693,7 +730,7 @@ scan:    ← kard scan ~/Repos</div>
 <section id="open" style="border-bottom:0">
   <div class="head"><h2>What is left to do</h2><p class="sub">Checked against <code>main</code>. As a board, of course.</p></div>
   <div class="todo">
-    <div class="col"><h4>Decide <span class="n">7</span></h4><span class="path">open points of the spec</span>
+    <div class="col"><h4>Decide <span class="n">11</span></h4><span class="path">open points of the spec</span>
       <div class="card"><div class="t">Order within a column</div><div class="why">Folders have none. Sort by a field, or a place of its own?</div><div class="meta"><span class="b decide">Format</span></div></div>
       <div class="card"><div class="t">Subfolders in columns</div><div class="why">Ignored today. Archive or group?</div><div class="meta"><span class="b decide">Format</span></div></div>
       <div class="card"><div class="t">Title in the header instead of a heading?</div><div class="why">Other tools do it that way.</div><div class="meta"><span class="b decide">Format</span></div></div>
@@ -701,6 +738,10 @@ scan:    ← kard scan ~/Repos</div>
       <div class="card"><div class="t">Limit per person</div><div class="why"><code>limit</code> counts only per column today.</div><div class="meta"><span class="b decide">Format</span></div></div>
       <div class="card"><div class="t">Switch short names to addresses</div><div class="why">Whoever removes <code>user: arnold</code> loses their old cards. A command for it, or keep <code>user</code>?</div><div class="meta"><span class="b decide">People</span></div></div>
       <div class="card"><div class="t">People across boards</div><div class="why">"Only mine" across several boards when you have a different name in each.</div><div class="meta"><span class="b decide">People</span></div></div>
+      <div class="card"><div class="t">Agents assigning cards to agents</div><div class="why">Not at first: agents create cards, a person assigns them.</div><div class="meta"><span class="b decide">Agents</span></div></div>
+      <div class="card"><div class="t">A pull request as a field</div><div class="why">Today a comment names it.</div><div class="meta"><span class="b decide">Format</span></div></div>
+      <div class="card"><div class="t">The archive on the page</div><div class="why">A view of its own, with restoring from there.</div><div class="meta"><span class="b decide">UI</span></div></div>
+      <div class="card"><div class="t">Archiving only what is old</div><div class="why"><code>kard archive</code> takes everything that is done.</div><div class="meta"><span class="b decide">CLI</span></div></div>
     </div>
     <div class="col doing"><h4>Waiting <span class="n">2</span></h4><span class="path">open on purpose</span>
       <div class="card"><div class="t">Logo in progress</div><div class="why">The attempts are dropped; the wordmark stays until there is a new mark.</div><div class="meta"><span class="b">Branding</span></div></div>
@@ -714,10 +755,13 @@ scan:    ← kard scan ~/Repos</div>
       <div class="card"><div class="t"><span class="check">✓</span>Version from commits</div><div class="why"><code>scripts/calculate_version.sh</code> counts from the last tag; <code>kard version</code>, <code>scripts/dist</code> for every system.</div></div>
       <div class="card"><div class="t"><span class="check">✓</span>Distinct marks</div><div class="why">Tags as <span class="tg">#abo</span>, values as boxes, filter by size and urgency. Commit <code>1371ddc</code>.</div></div>
       <div class="card"><div class="t"><span class="check">✓</span>People from Git</div><div class="why">Name per board, addresses on cards, <code>kard whoami</code>, E11, monograms. Commit <code>2cb6498</code>.</div></div>
+      <div class="card"><div class="t"><span class="check">✓</span>Talking on a card</div><div class="why"><code>kard comment</code>, <code>kard ask --to</code>; the activity lies next to the card, not in it.</div></div>
+      <div class="card"><div class="t"><span class="check">✓</span>Files and archive</div><div class="why"><code>kard attach</code>, <code>kard archive</code>, <code>kard restore</code>; a folder per card.</div></div>
+      <div class="card"><div class="t"><span class="check">✓</span>Agents on a board</div><div class="why">Column prompts, <code>queued</code> and <code>waiting</code>, a skill and a loop to copy. No runner in <code>kard</code>.</div></div>
       <div class="card"><div class="t"><span class="check">✓</span>MIT license</div><div class="why"><code>LICENSE</code> is in the repo, the README names it.</div></div>
     </div>
   </div>
-  <div class="foot"><span>kardboard · v0.1.0</span><span>docs/spec.md · README.md</span></div>
+  <div class="foot"><span>kardboard · after v0.2.1</span><span>docs/spec.md · docs/agents.md · README.md</span></div>
 </section>
 
 </div>

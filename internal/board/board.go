@@ -48,6 +48,12 @@ type Board struct {
 	problems []Problem
 	// mailmap is read on first use, see Canonical.
 	mailmap mailmap
+	// activity holds the activity file of each card that has one, by id.
+	activity map[string]*Activity
+	// files holds the files of each card that has some, by id.
+	files map[string][]File
+	// archived holds the cards in the archive, by id.
+	archived map[string]Archived
 }
 
 // Load reads the board in root. It returns an error only if the directory
@@ -80,6 +86,15 @@ func Load(root string) (*Board, error) {
 		if err := b.scanColumn(col); err != nil {
 			return nil, err
 		}
+	}
+	if err := b.scanActivity(); err != nil {
+		return nil, err
+	}
+	if err := b.scanFiles(); err != nil {
+		return nil, err
+	}
+	if err := b.scanArchive(); err != nil {
+		return nil, err
 	}
 	b.checkBoardRules()
 	return b, nil
@@ -165,7 +180,10 @@ func (b *Board) checkBoardRules() {
 			case strings.Contains(ref, "/"):
 				c.fail("W01", "reference %q points to another board and is not checked", ref)
 			case len(byID[ref]) == 0:
-				c.fail("E10", "reference %q: no such card on this board", ref)
+				// A card in the archive is still there to refer to.
+				if _, archived := b.archived[ref]; !archived {
+					c.fail("E10", "reference %q: no such card on this board", ref)
+				}
 			}
 		}
 	}

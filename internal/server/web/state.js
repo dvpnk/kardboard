@@ -4,6 +4,7 @@
 // being dragged stay as they are.
 
 import { t } from "./texts.js";
+import { cardFile } from "./md.js";
 
 // The keys start with "kb.", the command's name when they were made. They
 // stay so, or every browser would lose its theme and hidden boards.
@@ -20,6 +21,7 @@ export const state = {
   live: false,          // whether the event stream is connected
   hidden: stored("hidden", null), // keys of hidden boards; null = use the settings' default
   mine: stored("mine", false),
+  waiting: stored("waiting", false), // show only cards whose open question names the user
   overdue: false,       // show only cards past their due date
   tags: [],             // show only cards with one of these tags; empty = all
   values: {},           // per enum field, show only cards with one of these values, e.g. { size: ["S", "M"] }
@@ -30,6 +32,7 @@ export const state = {
   menu: null,           // which menu of the top bar is open: "projects", "filters", "settings" or none
   history: null,        // { rows, missing, branch } while the history panel is open, see loadHistory
   problems: false,      // whether the panel with what is wrong is open
+  archive: null,        // { lists } while the archive panel is open, see loadArchive
   cardMenu: null,       // { board, card, top, right } of the card whose menu is open
   focusPerson: false,   // put the cursor into the person field once the card panel is shown
   theme: stored("theme", "system"), // "system", "light" or "dark"
@@ -73,6 +76,12 @@ export const me = (board) => board.user?.name ?? "";
 // own, or an address the repository's .mailmap joins with it.
 export const isMe = (board, name) => board.me.includes(name);
 export const isMine = (card, board) => people(card).some((name) => isMe(board, name));
+// waitsForMe says whether a card waits for an answer from the user: an
+// agent's open question names them (see kard ask --to).
+export const waitsForMe = (card, board) =>
+  card.state === "waiting" && (card.waiting_for ?? []).some((name) => isMe(board, name));
+// isAgent says whether a name on a board is one of its agents.
+export const isAgent = (board, name) => (board.agents ?? []).includes(name);
 // knowsMe says whether kard knows who the user is on any visible board.
 export const knowsMe = () => visibleBoards().some((b) => b.user);
 
@@ -105,13 +114,14 @@ export function isLate(card, board) {
 
 // activeFilters counts the filters that are on, the search aside.
 export function activeFilters() {
-  return (state.mine && knowsMe() ? 1 : 0) + (state.overdue ? 1 : 0) + state.tags.length
+  return (state.mine && knowsMe() ? 1 : 0) + (state.waiting && knowsMe() ? 1 : 0) + (state.overdue ? 1 : 0) + state.tags.length
     + Object.values(state.values).filter((v) => v.length).length;
 }
 
 // matches says whether a card passes the filters and the search.
 export function matches(card, board) {
   if (state.mine && knowsMe() && !isMine(card, board)) return false;
+  if (state.waiting && knowsMe() && !waitsForMe(card, board)) return false;
   if (state.overdue && !isLate(card, board)) return false;
   if (state.tags.length && !state.tags.some((tag) => (card.fields.tags ?? []).includes(tag))) return false;
   // Values of one field are alternatives; different fields must all fit.
@@ -147,6 +157,23 @@ export function setMine(on) {
   store("mine", on);
   refresh();
 }
+
+export function setWaiting(on) {
+  state.waiting = on;
+  store("waiting", on);
+  refresh();
+}
+
+// fileURL is the address of a card's file on this page.
+export const fileURL = (board, card, name) =>
+  `/api/file?board=${encodeURIComponent(board.id)}&card=${encodeURIComponent(card)}&name=${encodeURIComponent(name)}`;
+
+// pictureOn gives md.js the address of a picture linked in a text on a
+// board: one of the board's files, linked as ../files/<card>/<name>.
+export const pictureOn = (board) => (link) => {
+  const f = cardFile(link);
+  return f && fileURL(board, f.card, f.name);
+};
 
 // openFilters opens the filter menu with the cursor in its search field.
 // The field puts the cursor into itself when it appears; if the menu is

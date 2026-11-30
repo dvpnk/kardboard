@@ -19,6 +19,7 @@ import (
 	"github.com/dvpnk/kardboard/internal/gitsync"
 	"github.com/dvpnk/kardboard/internal/people"
 	"github.com/dvpnk/kardboard/internal/registry"
+	"github.com/dvpnk/kardboard/internal/userconfig"
 )
 
 // Exit codes of kard.
@@ -69,7 +70,7 @@ func run(args []string, in io.Reader, out, errOut io.Writer) int {
 	root.PersistentFlags().BoolVar(&a.asJSON, "json", false, "print JSON")
 	root.MarkFlagsMutuallyExclusive("dir", "board")
 	root.AddCommand(a.initCmd(), a.lintCmd(), a.schemaCmd(), a.listCmd(), a.showCmd(), a.logCmd())
-	root.AddCommand(a.newCmd(), a.moveCmd(), a.takeCmd(), a.doneCmd(), a.assignCmd(), a.unassignCmd(), a.setCmd(), a.editCmd(), a.renameCmd())
+	root.AddCommand(a.newCmd(), a.moveCmd(), a.takeCmd(), a.doneCmd(), a.assignCmd(), a.unassignCmd(), a.setCmd(), a.editCmd(), a.renameCmd(), a.commentCmd(), a.askCmd(), a.attachCmd(), a.detachCmd(), a.archiveCmd(), a.restoreCmd())
 	root.AddCommand(a.boardsCmd(), a.addCmd(), a.removeCmd(), a.scanCmd(), a.syncCmd(), a.uiCmd(), a.whoamiCmd(), a.versionCmd())
 
 	addExamples(root)
@@ -153,6 +154,9 @@ func (a *app) load() (*board.Board, error) {
 		return l.Board, nil
 	}
 	root := a.dir
+	if root == "" {
+		root = userconfig.Expand(os.Getenv(envBoard))
+	}
 	if root == "" {
 		found, err := board.FindRoot(".")
 		if err != nil {
@@ -307,8 +311,26 @@ type boardInfo struct {
 }
 
 type listResult struct {
-	Board boardInfo     `json:"board"`
-	Cards []*board.Card `json:"cards"`
+	Board boardInfo    `json:"board"`
+	Cards []listedCard `json:"cards"`
+}
+
+// listedCard is a card with its state, which follows from its activity.
+type listedCard struct {
+	*board.Card
+	// State is queued or waiting; null for none.
+	State *string `json:"state"`
+	// WaitingFor names whom an open question is for, if anyone.
+	WaitingFor []string `json:"waiting_for,omitempty"`
+}
+
+func withState(b *board.Board, cards []*board.Card) []listedCard {
+	out := make([]listedCard, len(cards))
+	for i, c := range cards {
+		out[i].Card = c
+		out[i].State, out[i].WaitingFor = stateOf(b, c)
+	}
+	return out
 }
 
 func info(b *board.Board) boardInfo {
@@ -319,13 +341,13 @@ func info(b *board.Board) boardInfo {
 	return boardInfo{ID: b.Config.ID, Name: name, Root: b.Root}
 }
 
-// listed picks the cards of a board to list: of one column or all, and
-// with mine only those assigned to me.
-func listed(b *board.Board, columns []board.Column, me string) []*board.Card {
+// listed picks the cards of a board to list: of one column or all, with
+// mine only those assigned to me, and with a state only those in it.
+func listed(b *board.Board, columns []board.Column, me, state string) []*board.Card {
 	cards := []*board.Card{}
 	for _, col := range columns {
 		for _, c := range b.Cards {
-			if c.Column == col.ID && (me == "" || b.HasPerson(c.Assignees(), me)) {
+			if c.Column == col.ID && (me == "" || b.HasPerson(c.Assignees(), me)) && (state == "" || b.State(c).State == state) {
 				cards = append(cards, c)
 			}
 		}
@@ -334,7 +356,8 @@ func listed(b *board.Board, columns []board.Column, me string) []*board.Card {
 }
 
 func (a *app) listCmd() *cobra.Command {
-	var mine, all bool
+	var mine, all, archived bool
+	var state string
 	cmd := &cobra.Command{
 		Use:   "list [column]",
 		Short: "List the cards of the board",
@@ -344,8 +367,17 @@ func (a *app) listCmd() *cobra.Command {
 			if len(args) == 1 {
 				column = args[0]
 			}
+			if err := checkState(state); err != nil {
+				return err
+			}
+			if archived {
+				if column != "" || mine || all || state != "" {
+					return errors.New("--archived lists the archive as it is: it goes with no column and no other filter")
+				}
+				return a.listArchived()
+			}
 			if all {
-				return a.listAll(column, mine)
+				return a.listAll(column, mine, state)
 			}
 			b, err := a.loadValid()
 			if err != nil {
@@ -367,16 +399,18 @@ func (a *app) listCmd() *cobra.Command {
 				}
 				columns = []board.Column{col}
 			}
-			cards := listed(b, columns, me)
+			cards := listed(b, columns, me, state)
 			if a.asJSON {
-				return a.printJSON(listResult{Board: info(b), Cards: cards})
+				return a.printJSON(listResult{Board: info(b), Cards: withState(b, cards)})
 			}
-			a.printList(columns, cards)
+			a.printList(b, columns, cards)
 			return nil
 		},
 	}
 	cmd.Flags().BoolVar(&mine, "mine", false, "only cards assigned to you")
 	cmd.Flags().BoolVar(&all, "all", false, allHelp)
+	cmd.Flags().StringVar(&state, "state", "", "only cards in this `state`: queued (an agent's turn) or waiting (a question is open)")
+	cmd.Flags().BoolVar(&archived, "archived", false, "the cards in the archive instead, by the month they were archived in")
 	return cmd
 }
 
@@ -390,7 +424,7 @@ func columnIDs(cfg *board.Config) string {
 
 // printList prints the cards grouped by column. A card that breaks a rule is
 // marked with "!", an assigned card ends with "@name" for each person.
-func (a *app) printList(columns []board.Column, cards []*board.Card) {
+func (a *app) printList(b *board.Board, columns []board.Column, cards []*board.Card) {
 	width := 0
 	for _, c := range cards {
 		width = max(width, len(c.ID))
@@ -414,7 +448,7 @@ func (a *app) printList(columns []board.Column, cards []*board.Card) {
 			if who := c.Assignees(); len(who) > 0 {
 				line += "  @" + strings.Join(who, " @")
 			}
-			fmt.Fprintln(a.out, line)
+			fmt.Fprintln(a.out, line+stateNote(b, c))
 		}
 	}
 }
@@ -425,6 +459,32 @@ type showResult struct {
 	Board boardInfo `json:"board"`
 	*board.Card
 	Body string `json:"body"`
+	// State is queued or waiting; null for none.
+	State *string `json:"state"`
+	// WaitingFor names whom an open question is for, if anyone.
+	WaitingFor []string `json:"waiting_for,omitempty"`
+	// Agent is what the card's column asks of an agent: the prompts and
+	// where the card goes next. Left out in a column that belongs to people.
+	Agent *agentInfo `json:"agent,omitempty"`
+	// Activity is what was said about the card, oldest first.
+	Activity []board.Entry `json:"activity"`
+	// Files are the files attached to the card.
+	Files []board.File `json:"files"`
+	// Archived is the month the card was archived in, as YYYY-MM. Left
+	// out for a card on the board.
+	Archived string `json:"archived,omitempty"`
+}
+
+func showOf(b *board.Board, c *board.Card) showResult {
+	res := showResult{Board: info(b), Card: c, Body: c.Body, Agent: agentOf(b, c), Activity: b.Activity(c.ID), Files: b.Files(c.ID)}
+	if res.Activity == nil {
+		res.Activity = []board.Entry{}
+	}
+	if res.Files == nil {
+		res.Files = []board.File{}
+	}
+	res.State, res.WaitingFor = stateOf(b, c)
+	return res
 }
 
 func (a *app) showCmd() *cobra.Command {
@@ -439,14 +499,24 @@ func (a *app) showCmd() *cobra.Command {
 			}
 			c, ok := b.Card(args[0])
 			if !ok {
+				if _, archived := b.Archived(args[0]); archived {
+					return a.showArchived(b, args[0])
+				}
 				return fmt.Errorf("no card %q on board %s", args[0], b.Config.ID)
 			}
 			if a.asJSON {
-				return a.printJSON(showResult{Board: info(b), Card: c, Body: c.Body})
+				return a.printJSON(showOf(b, c))
 			}
 
 			col, _ := b.Config.Column(c.Column)
 			rows := [][2]string{{"path", c.Path}, {"column", col.Label()}}
+			if st := b.State(c); st.State != "" {
+				state := st.State
+				if len(st.WaitingFor) > 0 {
+					state += " for " + strings.Join(st.WaitingFor, ", ")
+				}
+				rows = append(rows, [2]string{"state", state})
+			}
 			for _, f := range b.Config.AllFields() {
 				if v, has := c.Fields[f.Name]; has {
 					rows = append(rows, [2]string{f.Name, formatValue(v)})
@@ -463,6 +533,8 @@ func (a *app) showCmd() *cobra.Command {
 				fmt.Fprintf(a.out, "! %s %s\n", p.Code, p.Message)
 			}
 			fmt.Fprintf(a.out, "\n%s\n", strings.Trim(c.Body, "\n"))
+			a.printFiles(b.Files(c.ID))
+			a.printActivity(b.Activity(c.ID))
 			return nil
 		},
 	}
@@ -506,7 +578,7 @@ func (a *app) newCmd() *cobra.Command {
 			// A card that was created but not pushed is still printed; the
 			// error then says what is left to do.
 			if a.asJSON {
-				if jsonErr := a.printJSON(showResult{Board: info(b), Card: c, Body: c.Body}); jsonErr != nil {
+				if jsonErr := a.printJSON(showOf(b, c)); jsonErr != nil {
 					return jsonErr
 				}
 				return err
