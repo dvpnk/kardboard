@@ -874,10 +874,12 @@ If you are in a board, it is included, even if it is not registered.
   its view that it cannot be changed this way. A board that lacks the
   repository or the upstream is only shown, and the page names the reason.
 - **Keeping up with the remote.** For boards with `sync: push` the server
-  asks the remote every minute (`git fetch`). The menu shows the state per
-  board: up to date, how many commits there are to pull or to push, or that
-  the remote is not reachable. A click on it is `kard sync`. As long as
-  something is waiting, the menu button carries a dot.
+  asks the remote every minute (`git fetch`), and at once when you come
+  back to the page. While there is something to pull or to push, the top
+  bar says how much, summed over the shown boards, and a click on it is
+  `kard sync` for each of them. The menu shows the state per board: up to
+  date, how many commits there are to pull or to push, or that the remote
+  is not reachable. A click there is `kard sync` for that board.
 - **It follows the files.** The server checks the boards for changes every
   second and reports them to the open page. It looks for new boards under
   `scan` every 30 seconds and on request right away.

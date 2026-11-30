@@ -687,9 +687,18 @@ func TestPushBoardFollowsItsRemote(t *testing.T) {
 	if b := getState(t, s, "").Boards[0]; b.Git.Behind != 0 {
 		t.Errorf("behind = %d before any fetch", b.Git.Behind)
 	}
-	s.fetchAll(context.Background())
+	// The page asks for one when the user comes back to it.
+	if rec := postTo(t, s, "/api/fetch", `{}`, nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("fetch: status %d, body %s", rec.Code, rec.Body)
+	}
 	if b := getState(t, s, "").Boards[0]; b.Git.Behind != 1 || b.Git.Ahead != 0 || b.Git.Unreachable {
 		t.Errorf("git = %+v", b.Git)
+	}
+	// Asked again right away, the answer of a moment ago stands: the
+	// remote is not asked a second time.
+	asked := s.fetched
+	if rec := postTo(t, s, "/api/fetch", `{}`, nil); rec.Code != http.StatusNoContent || !s.fetched.Equal(asked) {
+		t.Errorf("fetch again: status %d, asked the remote again: %v", rec.Code, !s.fetched.Equal(asked))
 	}
 	rec = postTo(t, s, "/api/sync", `{"board":"demo"}`, nil)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"pulled":1`) || !isFile(mine, "backlog/offline-mode.md") {

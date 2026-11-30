@@ -175,10 +175,28 @@ export async function syncBoard(board) {
   await load();
 }
 
-// follow listens for changes the server sees on disk.
+// syncWaiting brings every shown board level that is not: the ones with
+// something to pull or to push.
+export async function syncWaiting() {
+  const waiting = visibleBoards().filter((b) => b.sync === "push" && b.git && !b.git.error && (b.git.behind > 0 || b.git.ahead > 0));
+  for (const board of waiting) await syncBoard(board);
+}
+
+// lookAtRemotes has the server ask the remotes now. It does so by itself
+// every minute; whoever comes back to the page should not have to wait for
+// that. If something is new, the server says so as for any change.
+function lookAtRemotes() {
+  if (!state.data || !visibleBoards().some((b) => b.sync === "push")) return;
+  post("/api/fetch", {}).catch(() => {});
+}
+
+// follow listens for changes the server sees on disk, and looks at the
+// remotes when the user comes back to the page.
 export function follow() {
   const events = new EventSource("/api/events");
   events.onopen = () => { state.live = true; refresh(); };
   events.onerror = () => { state.live = false; refresh(); };
   events.addEventListener("change", () => load());
+  window.addEventListener("focus", lookAtRemotes);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") lookAtRemotes(); });
 }

@@ -7,12 +7,13 @@ import {
   state, refresh, store, applyTheme, visibleBoards, isHidden, colourOf, people, isLate,
   matches, activeFilters, countProblems, remoteState, setMine, setWaiting, openFilters, knowsMe, isMine, waitsForMe,
 } from "./state.js";
-import { load, openHistory, openArchive, syncBoard } from "./api.js";
+import { load, openHistory, openArchive, syncBoard, syncWaiting } from "./api.js";
 import { Icon, Dot, Brand, code } from "./parts.js";
 
 // From left to right: what is shown, from coarse to fine (which projects,
 // which of their cards), then the menu. Nothing is said while all is well;
-// only a lost connection shows up, quietly, and the menu explains it.
+// only a lost connection shows up, quietly, and the menu explains it, and a
+// board that is not level with its remote says what waits.
 export function TopBar() {
   return html`<header class="top">
     <${Brand} />
@@ -20,8 +21,25 @@ export function TopBar() {
     <${FilterMenu} />
     <span class="top-spacer"></span>
     ${!state.live && html`<span class="top-offline" title=${t.liveOff.replaceAll("`", "")}>${t.offline}</span>`}
+    <${RemoteHint} />
     <${SettingsMenu} />
   </header>`;
+}
+
+// RemoteHint says in the bar how much there is to pull and to push, summed
+// over the shown boards with sync: push, and brings them level on a click.
+// While they are level there is nothing to say, and nothing is shown; the
+// menu lists the boards one by one.
+function RemoteHint() {
+  const remotes = visibleBoards().filter((b) => b.sync === "push" && b.git && !b.git.error);
+  const behind = remotes.reduce((n, b) => n + b.git.behind, 0);
+  const ahead = remotes.reduce((n, b) => n + b.git.ahead, 0);
+  if (behind === 0 && ahead === 0) return null;
+  const label = [behind > 0 && t.toPull(behind), ahead > 0 && t.toPush(ahead)].filter(Boolean).join(" · ");
+  return html`<button type="button" class="top-remote" title=${t.syncNow}
+    disabled=${state.syncing !== null} onClick=${syncWaiting}>
+    <${Icon} name="remote" /><span>${state.syncing !== null ? "…" : label}</span>
+  </button>`;
 }
 
 // Menu draws a button that opens a panel below it. Only one menu is open at

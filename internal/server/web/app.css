@@ -260,6 +260,15 @@ button { cursor: pointer; }
 .top .menu-square.is-active { width: auto; padding: 0 14px; }
 .top .menu-panel { top: calc(100% + 1px); }
 .top .menu-pip { top: 12px; right: 12px; box-shadow: 0 0 0 2px var(--bg); }
+/* Shown in the top bar only while a board is not level with its remote:
+   what there is to pull and to push, as a cell of the bar like the menus. */
+.top-remote {
+  display: inline-flex; align-items: center; gap: 8px; height: 100%; padding: 0 16px;
+  border: 0; border-left: 1px solid var(--border); background: transparent; color: var(--text);
+  font: 500 11px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; cursor: pointer;
+}
+.top-remote:hover { background: var(--hover); }
+.top-remote:disabled { color: var(--dim); cursor: default; }
 /* Shown in the top bar only while the page has lost its server. */
 .top-offline { align-self: center; padding: 0 16px; font: 500 11px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--warn); white-space: nowrap; }
 

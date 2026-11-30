@@ -44,6 +44,10 @@ const (
 	// fetchEvery is how often boards with sync: push ask their remote what
 	// is new.
 	fetchEvery = time.Minute
+	// fetchPause is how long an answer of the remotes stays good enough
+	// when a page asks to look again: coming back to the window several
+	// times in a row asks the remotes once.
+	fetchPause = 10 * time.Second
 	// authorsFor is how long the authors read from a board's history are
 	// kept before Git is asked again.
 	authorsFor = 30 * time.Second
@@ -69,6 +73,11 @@ type Server struct {
 	// unreachable holds, per board directory, why the last fetch failed.
 	remoteMu    sync.Mutex
 	unreachable map[string]string
+
+	// fetchMu lets one round of asking the remotes run at a time. fetched
+	// is when the last one ended.
+	fetchMu sync.Mutex
+	fetched time.Time
 
 	// authors holds, per board directory, who committed to it, see
 	// authorsFor.
@@ -341,6 +350,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/action", s.handleAction)
 	mux.HandleFunc("POST /api/attach", s.handleAttach)
 	mux.HandleFunc("POST /api/sync", s.handleSync)
+	mux.HandleFunc("POST /api/fetch", s.handleFetch)
 	mux.Handle("GET /", http.FileServerFS(web))
 	return guard(mux)
 }
@@ -951,9 +961,28 @@ func (s *Server) setReachable(root string, err error) {
 	}
 }
 
+// handleFetch asks the remotes now instead of at the next minute. The page
+// sends this when the user comes back to it, so what others did meanwhile
+// shows at once. It changes no card; an answer that is a few seconds old is
+// taken as it is.
+func (s *Server) handleFetch(w http.ResponseWriter, r *http.Request) {
+	s.fetchMu.Lock()
+	fresh := time.Since(s.fetched) < fetchPause
+	s.fetchMu.Unlock()
+	if !fresh {
+		s.fetchAll(r.Context())
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // fetchAll asks the remote of every board with sync: push what is new and
 // tells the open pages if the answer changed anything they show.
 func (s *Server) fetchAll(ctx context.Context) {
+	s.fetchMu.Lock()
+	defer func() {
+		s.fetched = time.Now()
+		s.fetchMu.Unlock()
+	}()
 	changed := false
 	for _, l := range registry.Load(s.known(false)) {
 		if ctx.Err() != nil {
