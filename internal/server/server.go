@@ -79,6 +79,11 @@ type Server struct {
 	fetchMu sync.Mutex
 	fetched time.Time
 
+	// ages holds, per board directory, when each card came to its column,
+	// see arrivals.
+	ageMu sync.Mutex
+	ages  map[string]cardAges
+
 	// authors holds, per board directory, who committed to it, see
 	// authorsFor.
 	authorsMu sync.Mutex
@@ -212,6 +217,9 @@ type fieldJSON struct {
 	Title  string   `json:"title"`
 	Type   string   `json:"type"`
 	Values []string `json:"values,omitempty"`
+	// Warn and Alert are the values the board says need attention.
+	Warn  []string `json:"warn,omitempty"`
+	Alert []string `json:"alert,omitempty"`
 }
 
 // stateCard is a card together with its state, which is never stored but
@@ -222,11 +230,55 @@ type stateCard struct {
 	State string `json:"state,omitempty"`
 	// WaitingFor names whom an open question is for.
 	WaitingFor []string `json:"waiting_for,omitempty"`
+	// Since is when the card came to the column it is in, as the commits
+	// say, in RFC 3339. Left out where they do not say.
+	Since string `json:"since,omitempty"`
 }
 
 func withState(b *board.Board, c *board.Card) stateCard {
 	st := b.State(c)
 	return stateCard{Card: c, State: st.State, WaitingFor: st.WaitingFor}
+}
+
+// since adds to a card when it came to its column, if the commits say so
+// for the column it is in now. A card moved without a commit has no such
+// day yet.
+func since(c stateCard, arrivals map[string]gitlog.Arrival) stateCard {
+	if a, ok := arrivals[c.ID]; ok && a.Column == c.Column {
+		c.Since = a.When.UTC().Format(time.RFC3339)
+	}
+	return c
+}
+
+// arrivals returns when each card of a board came to its column. Reading
+// that takes the whole history, so the answer is kept until the repository
+// has a new commit.
+func (s *Server) arrivals(ctx context.Context, b *board.Board) map[string]gitlog.Arrival {
+	head := gitlog.Head(ctx, b.Root)
+	if head == "" {
+		return nil
+	}
+	s.ageMu.Lock()
+	defer s.ageMu.Unlock()
+	if kept, ok := s.ages[b.Root]; ok && kept.head == head {
+		return kept.arrivals
+	}
+	columns := make([]string, len(b.Config.Columns))
+	for i, c := range b.Config.Columns {
+		columns[i] = c.ID
+	}
+	arrivals := gitlog.Arrivals(ctx, b.Root, columns)
+	if s.ages == nil {
+		s.ages = map[string]cardAges{}
+	}
+	s.ages[b.Root] = cardAges{head: head, arrivals: arrivals}
+	return arrivals
+}
+
+// cardAges is what arrivals keeps for one board.
+type cardAges struct {
+	head     string
+	arrivals map[string]gitlog.Arrival
 }
 
 // cardJSON is one card as the panel shows it, like kard show --json.
@@ -308,10 +360,11 @@ func (s *Server) describe(ctx context.Context, l *registry.Loaded) boardJSON {
 		out.Columns = append(out.Columns, columnJSON{ID: c.ID, Title: c.Label(), Doing: c.Doing, Done: c.Done, Limit: c.Limit})
 	}
 	for _, f := range b.Config.AllFields() {
-		out.Fields = append(out.Fields, fieldJSON{Name: f.Name, Title: f.Label(), Type: string(f.Type), Values: f.Values})
+		out.Fields = append(out.Fields, fieldJSON{Name: f.Name, Title: f.Label(), Type: string(f.Type), Values: f.Values, Warn: f.Warn, Alert: f.Alert})
 	}
+	arrivals := s.arrivals(ctx, b)
 	for _, c := range b.Cards {
-		out.Cards = append(out.Cards, withState(b, c))
+		out.Cards = append(out.Cards, since(withState(b, c), arrivals))
 	}
 	out.Agents = append(out.Agents, b.Config.Agents...)
 	out.People = s.knownPeople(ctx, b)
@@ -435,7 +488,7 @@ func (s *Server) handleCard(w http.ResponseWriter, r *http.Request) {
 	}
 	var out cardJSON
 	if c, ok := l.Board.Card(cardID); ok {
-		out = cardJSON{Board: boardID, stateCard: withState(l.Board, c), Body: c.Body,
+		out = cardJSON{Board: boardID, stateCard: since(withState(l.Board, c), s.arrivals(r.Context(), l.Board)), Body: c.Body,
 			Activity: l.Board.Activity(c.ID), Files: l.Board.Files(c.ID)}
 	} else if a, ok := l.Board.Archived(cardID); ok {
 		c, entries, files, err := l.Board.ReadArchived(a.ID)

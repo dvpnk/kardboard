@@ -226,8 +226,26 @@ Keys of a field declaration:
 | `title` | display name, otherwise the field name |
 | `values` | allowed values, required for `enum`, possible for `list` and `person` |
 | `required` | `true`: required in every column. List of columns: required only there |
+| `warn` | values that need attention, for `enum` and for `list` with `values` |
+| `alert` | values that need it urgently, for the same fields |
 
 Field names consist of `[a-z][a-z0-9_]*`.
+
+`warn` and `alert` let a board say which of a field's values stand out,
+without kardboard knowing any field by name:
+
+```yaml
+fields:
+  urgency:
+    type: enum
+    values: [low, normal, release, pilot]
+    warn: [release]
+    alert: [pilot]
+```
+
+Each value they name must be one of `values`, and none may be in both. The
+page shows the mark of such a value in the tone it has for what is overdue
+(`warn`) or broken (`alert`). The command line prints values as they are.
 
 ### Card references
 
@@ -907,6 +925,14 @@ If you are in a board, it is included, even if it is not registered.
   mark; `waiting` is the one thing highlighted. "Waiting for me", next to
   "Only mine", shows the cards whose open question names you. The monogram
   of an agent has a dashed line, so agents are told apart from people.
+- **Values that stand out.** The mark of a value the board lists under
+  `warn` or `alert` takes that tone, on the card and in its view. Only the
+  mark takes it, never the card.
+- **How long a card lies there.** In a column with `doing`, a card says for
+  how long it has been in it: "for 3 days", then months, then years. The
+  card view says it for every card. It counts from the commit that brought
+  the card to its column, so a board outside Git says nothing, and neither
+  does a card that was moved without a commit.
 - **Talking on a card.** The card view shows the activity below the text,
   with a field to comment or to ask, a question optionally for people
   named. Both are the commands of the same name.

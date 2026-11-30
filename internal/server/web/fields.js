@@ -16,7 +16,7 @@
 
 import { html, cls, useState } from "./preact.js";
 import { t, day, fromToday } from "./texts.js";
-import { state, refresh, isLate, isMe, isAgent, personOf, pictureOn } from "./state.js";
+import { state, refresh, isLate, isMe, isAgent, levelOf, personOf, pictureOn } from "./state.js";
 import { act, openCard } from "./api.js";
 import { Icon, Who } from "./parts.js";
 import { render as markdown } from "./md.js";
@@ -152,7 +152,7 @@ function Value({ board, card, field, value }) {
   const list = Array.isArray(value) ? value : [value];
   switch (field.type) {
     case "enum":
-      return html`<span class="field-chip">${String(value)}</span>`;
+      return html`<span class=${cls("field-chip", levelOf(field, value))}>${String(value)}</span>`;
     case "date":
       return html`<span>${day(value)}</span><span class="field-when">${fromToday(value)}</span>`;
     case "cards":
@@ -167,7 +167,7 @@ function Value({ board, card, field, value }) {
     case "bool":
       return value ? "✓" : "–";
     case "list":
-      return html`<span class="field-list is-tags">${list.map((v) => html`<span key=${v} class="field-hash">${"#" + v}</span>`)}</span>`;
+      return html`<span class="field-list is-tags">${list.map((v) => html`<span key=${v} class=${cls("field-hash", levelOf(field, v))}>${"#" + v}</span>`)}</span>`;
     default:
       return String(value);
   }

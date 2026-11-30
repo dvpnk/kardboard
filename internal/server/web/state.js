@@ -84,6 +84,12 @@ export const waitsForMe = (card, board) =>
   card.state === "waiting" && (card.waiting_for ?? []).some((name) => isMe(board, name));
 // isAgent says whether a name on a board is one of its agents.
 export const isAgent = (board, name) => (board.agents ?? []).includes(name);
+
+// levelOf says whether the board marks a value of a field as needing
+// attention: "is-alert", "is-warn", or "" for an ordinary value. Which
+// values those are is in board.yaml; the page knows no field by name.
+export const levelOf = (field, value) =>
+  (field.alert ?? []).includes(value) ? "is-alert" : (field.warn ?? []).includes(value) ? "is-warn" : "";
 // knowsMe says whether kard knows who the user is on any visible board.
 export const knowsMe = () => visibleBoards().some((b) => b.user);
 

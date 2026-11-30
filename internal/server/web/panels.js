@@ -3,7 +3,7 @@
 // the page.
 
 import { html, cls, useEffect, useRef, useState } from "./preact.js";
-import { t, ago, size, month, LOCALE } from "./texts.js";
+import { t, ago, size, month, lasting, moment, LOCALE } from "./texts.js";
 import { render as markdown } from "./md.js";
 import { state, refresh, visibleBoards, people, me, isMe, isAgent, personOf, personName, colourOf, fileURL, pictureOn } from "./state.js";
 import { act, attach, openCard, openArchive } from "./api.js";
@@ -207,7 +207,7 @@ export function Detail() {
   const body = textOf(card);
   const place = card.archived
     ? html`<button type="button" class="panel-back" onClick=${openArchive}>${t.archive}</button><span aria-hidden="true">·</span><span>${month(card.archived)}</span>`
-    : html`<span>${column?.title ?? card.column}</span>`;
+    : html`<span>${column?.title ?? card.column}</span>${card.since && html`<span aria-hidden="true">·</span><span class="panel-age" title=${t.inColumnSince(moment(card.since))}>${lasting(card.since)}</span>`}`;
   const where = html`${board && html`<span class="panel-project"><${Dot} colour=${colourOf(board)} />${board.name}</span><span aria-hidden="true">·</span>`}${place}`;
   // Who the card belongs to is the first row of the fields, and can be
   // changed there at once, while kard may change the card.

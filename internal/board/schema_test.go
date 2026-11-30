@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -202,5 +203,39 @@ func TestSchemaRejectsWhatLintRejects(t *testing.T) {
 	}
 	if _, err := cfg.Schema("nope"); err == nil {
 		t.Error("schema for a column that does not exist")
+	}
+}
+
+func TestValuesThatNeedAttention(t *testing.T) {
+	base := "kardboard: 1\nid: test\ncolumns:\n  - id: a\nfields:\n"
+	cfg, msgs := ParseConfig([]byte(base +
+		"  urgency:\n    type: enum\n    values: [low, normal, release, pilot]\n    warn: [release]\n    alert: [pilot]\n" +
+		"  tags:\n    type: list\n    values: [bug, security]\n    alert: [security]\n"))
+	if len(msgs) > 0 {
+		t.Fatalf("problems: %q", msgs)
+	}
+	urgency, _ := cfg.Field("urgency")
+	tags, _ := cfg.Field("tags")
+	for value, want := range map[string]string{"low": "", "release": LevelWarn, "pilot": LevelAlert, "nope": ""} {
+		if got := urgency.Level(value); got != want {
+			t.Errorf("level of %q = %q, want %q", value, got, want)
+		}
+	}
+	if tags.Level("security") != LevelAlert || tags.Level("bug") != "" {
+		t.Errorf("tags: %+v", tags)
+	}
+
+	cases := []struct{ yaml, want string }{
+		{"  size:\n    type: enum\n    values: [S, M]\n    warn: [L]\n", `warn names "L", which is not one of its values`},
+		{"  size:\n    type: enum\n    values: [S, M]\n    warn: [M]\n    alert: [M]\n", `"M" is named twice under warn and alert`},
+		{"  owner:\n    type: text\n    warn: [x]\n", "warn and alert need fixed values"},
+		{"  tags:\n    type: list\n    alert: [bug]\n", "warn and alert need fixed values"},
+		{"  size:\n    type: enum\n    values: [S, M]\n    warn: M\n", "warn must be a list of values"},
+	}
+	for _, c := range cases {
+		_, msgs := ParseConfig([]byte(base + c.yaml))
+		if !slices.ContainsFunc(msgs, func(m string) bool { return strings.Contains(m, c.want) }) {
+			t.Errorf("%q: problems %q, want one with %q", c.yaml, msgs, c.want)
+		}
 	}
 }

@@ -344,3 +344,62 @@ func TestArchivedPath(t *testing.T) {
 		}
 	}
 }
+
+// commitAt is commit at a given moment, so that commits can be told apart
+// by their dates.
+func (r *repo) commitAt(subject, when string) {
+	r.t.Helper()
+	r.git("add", "-A")
+	cmd := exec.Command("git", "-C", r.root,
+		"-c", "user.name=Arnold Example", "-c", "user.email=arnold@example.com",
+		"-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null",
+		"commit", "-q", "-m", subject)
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
+		"GIT_COMMITTER_DATE="+when, "GIT_AUTHOR_DATE="+when)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		r.t.Fatalf("git commit: %v\n%s", err, out)
+	}
+}
+
+func TestArrivals(t *testing.T) {
+	r := newRepo(t)
+	r.write("board/backlog/a.md", card("A"))
+	r.write("board/backlog/b.md", card("B"))
+	r.write("board/backlog/c.md", card("C"))
+	r.commitAt("add", "2026-11-01T10:00:00Z")
+	r.move("board/backlog/a.md", "board/working_on/a.md")
+	r.commitAt("move a", "2026-11-05T10:00:00Z")
+	// A new name is no new place: the card keeps the day it came.
+	r.move("board/working_on/a.md", "board/working_on/alpha.md")
+	r.commitAt("rename a", "2026-11-09T10:00:00Z")
+	// Neither is a change of its text.
+	r.write("board/backlog/b.md", card("B")+"\nMore.\n")
+	r.commitAt("edit b", "2026-11-12T10:00:00Z")
+	// There and back again: the last arrival counts.
+	r.move("board/backlog/c.md", "board/done/c.md")
+	r.commitAt("finish c", "2026-11-15T10:00:00Z")
+	r.move("board/done/c.md", "board/backlog/c.md")
+	r.commitAt("reopen c", "2026-11-20T10:00:00Z")
+
+	got := Arrivals(context.Background(), r.dir, columns)
+	want := map[string]string{
+		"alpha": "working_on 2026-11-05",
+		"b":     "backlog 2026-11-01",
+		"c":     "backlog 2026-11-20",
+	}
+	if len(got) != len(want) {
+		t.Errorf("arrivals = %+v, want only %v", got, want)
+	}
+	for id, w := range want {
+		a, ok := got[id]
+		if s := a.Column + " " + a.When.UTC().Format("2006-01-02"); !ok || s != w {
+			t.Errorf("%s: %q, want %q", id, s, w)
+		}
+	}
+	if Head(context.Background(), r.dir) == "" {
+		t.Error("no head for a repository with commits")
+	}
+	if Head(context.Background(), t.TempDir()) != "" || len(Arrivals(context.Background(), t.TempDir(), columns)) != 0 {
+		t.Error("a directory outside a repository has a head or arrivals")
+	}
+}

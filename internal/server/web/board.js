@@ -3,8 +3,8 @@
 // several in three shared ones.
 
 import { html, cls, useState, useEffect } from "./preact.js";
-import { t, day } from "./texts.js";
-import { state, refresh, visibleBoards, people, me, isMe, isAgent, personOf, personName, isLate, matches, activeFilters, colourOf, COLLAPSE_AFTER } from "./state.js";
+import { t, day, lasting, moment } from "./texts.js";
+import { state, refresh, visibleBoards, people, me, isMe, isAgent, levelOf, personOf, personName, isLate, matches, activeFilters, colourOf, COLLAPSE_AFTER } from "./state.js";
 import { act, attach, openCard } from "./api.js";
 import { Icon, Dot, Who, code } from "./parts.js";
 
@@ -44,7 +44,7 @@ function Lane({ board }) {
     const tool = col.done && board.writable && all.length > 0 && html`<button type="button" class="col-tool"
       aria-label=${t.archiveAll} title=${t.archiveAll} onClick=${ask}><${Icon} name="archived" /></button>`;
     return html`<${Column} key=${key} id=${key} title=${col.title} count=${count} doing=${col.doing} tool=${tool}
-      cards=${shown.map((c) => html`<${Card} key=${c.id} card=${c} board=${board} done=${col.done} />`)}
+      cards=${shown.map((c) => html`<${Card} key=${c.id} card=${c} board=${board} done=${col.done} doing=${col.doing} />`)}
       target=${() => (state.drag?.board.key === board.key ? col : null)} />`;
   })}</div></section>`;
 }
@@ -66,7 +66,7 @@ function Overview({ boards }) {
     kind === "open" ? null : state.drag?.board.columns.find((c) => (kind === "done" ? c.done : c.doing)) ?? null;
   return html`<div class="cols">${Object.entries(groups).map(([kind, entries]) => html`
     <${Column} key=${kind} id=${"overview/" + kind} title=${t[kind]} count=${String(entries.length)} doing=${kind === "doing"}
-      cards=${entries.map(({ card, board }) => html`<${Card} key=${board.key + "/" + card.id} card=${card} board=${board} done=${kind === "done"} project />`)}
+      cards=${entries.map(({ card, board }) => html`<${Card} key=${board.key + "/" + card.id} card=${card} board=${board} done=${kind === "done"} doing=${kind === "doing"} project />`)}
       target=${target(kind)} />`)}</div>`;
 }
 
@@ -149,12 +149,15 @@ export const hasFiles = (e) => !state.drag && [...(e.dataTransfer?.types ?? [])]
 //
 //   title ......................... marks (state, overdue, broken)
 //   size, tags ............................. due date
-//   project ................................. people
+//   project, how long it lies here .......... people
 //
+// How long a card lies in its column is said where work is in progress:
+// there it shows what hangs. A value the board marks as needing attention
+// has its mark in that tone.
 // The second and third line appear only if the card has something for them.
 // Neither wraps; what does not fit is cut off and stays in the card's panel.
 // Files dropped onto a card are attached to it.
-function Card({ card, board, done = false, project = false }) {
+function Card({ card, board, done = false, doing = false, project = false }) {
   const [fileOver, setFileOver] = useState(false);
   const problems = (card.problems ?? []).filter((p) => p.severity === "error");
   const isOpen = state.open?.board === board.id && state.open?.id === card.id;
@@ -166,9 +169,10 @@ function Card({ card, board, done = false, project = false }) {
   for (const field of board.fields) {
     const value = card.fields[field.name];
     if (value == null) continue;
-    if (field.type === "enum") facts.push(html`<span class="card-chip" title=${field.title}>${String(value)}</span>`);
-    else if (field.name === "tags") facts.push(...value.map((tag) => html`<span class="card-tag">${"#" + tag}</span>`));
+    if (field.type === "enum") facts.push(html`<span class=${cls("card-chip", levelOf(field, value))} title=${field.title}>${String(value)}</span>`);
+    else if (field.name === "tags") facts.push(...value.map((tag) => html`<span class=${cls("card-tag", levelOf(field, tag))}>${"#" + tag}</span>`));
   }
+  const age = doing && card.since ? lasting(card.since) : "";
   const who = people(card);
   const names = who.slice(0, MAX_NAMES).map((id) =>
     html`<${Who} key=${id} person=${personOf(board, id)} mine=${isMe(board, id)} agent=${isAgent(board, id)} />`);
@@ -231,10 +235,11 @@ function Card({ card, board, done = false, project = false }) {
       <span class="card-facts">${facts}</span>
       ${due && html`<span class="card-due" title=${day(due)}>${"→ " + day(due, true)}</span>`}
     </span>`}
-    ${(project || who.length > 0) && html`<span class="card-line">
-      ${project
-        ? html`<span class="card-project"><${Dot} colour=${colourOf(board)} /><span class="card-project-name">${board.name}</span></span>`
-        : html`<span></span>`}
+    ${(project || who.length > 0 || age) && html`<span class="card-line">
+      <span class="card-where">
+        ${project && html`<span class="card-project"><${Dot} colour=${colourOf(board)} /><span class="card-project-name">${board.name}</span></span>`}
+        ${age && html`<span class="card-age" title=${t.inColumnSince(moment(card.since))}>${age}</span>`}
+      </span>
       ${who.length > 0 && html`<span class="card-people">${names}</span>`}
     </span>`}
   </div>`;

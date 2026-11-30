@@ -122,6 +122,28 @@ type Field struct {
 	Title    string
 	Values   []string
 	Required Required
+	// Warn and Alert name the values that need attention, and those that
+	// need it urgently. The board says so; kard knows no field by name.
+	Warn  []string
+	Alert []string
+}
+
+// Levels of a value, see Field.Level.
+const (
+	LevelWarn  = "warn"
+	LevelAlert = "alert"
+)
+
+// Level says whether a value of the field needs attention: LevelWarn,
+// LevelAlert, or "" for an ordinary value.
+func (f Field) Level(value string) string {
+	switch {
+	case slices.Contains(f.Alert, value):
+		return LevelAlert
+	case slices.Contains(f.Warn, value):
+		return LevelWarn
+	}
+	return ""
 }
 
 // Label is the display name of the field.
@@ -177,6 +199,16 @@ func (fs *Fields) UnmarshalYAML(node *yaml.Node) error {
 					fail(v, "field %s: values must be a list of plain values", f.Name)
 				}
 				f.Values = vals
+			case "warn", "alert":
+				vals, ok := scalarList(v)
+				if !ok {
+					fail(v, "field %s: %s must be a list of values", f.Name, k.Value)
+				}
+				if k.Value == "warn" {
+					f.Warn = vals
+				} else {
+					f.Alert = vals
+				}
 			case "required":
 				switch {
 				case v.Kind == yaml.ScalarNode && v.ShortTag() == "!!bool":
@@ -346,6 +378,26 @@ func (c *Config) validate() []string {
 		for _, col := range f.Required.Columns {
 			if !seen[col] {
 				fail("fields.%s: required names unknown column %q", f.Name, col)
+			}
+		}
+		// Values that need attention can only be named where the values
+		// are fixed: an enum, or a list with values.
+		if len(f.Warn)+len(f.Alert) > 0 {
+			if !(f.Type == TypeEnum || f.Type == TypeList) || len(f.Values) == 0 {
+				fail("fields.%s: warn and alert need fixed values: an enum, or a list with values", f.Name)
+			} else {
+				for i, v := range slices.Concat(f.Warn, f.Alert) {
+					key := "warn"
+					if i >= len(f.Warn) {
+						key = "alert"
+					}
+					switch {
+					case !slices.Contains(f.Values, v):
+						fail("fields.%s: %s names %q, which is not one of its values", f.Name, key, v)
+					case slices.Index(slices.Concat(f.Warn, f.Alert), v) != i:
+						fail("fields.%s: %q is named twice under warn and alert", f.Name, v)
+					}
+				}
 			}
 		}
 		if f.Name == FieldAssignee && len(f.Values) > 0 {

@@ -123,6 +123,73 @@ func Read(ctx context.Context, root string, columns []string, cardPath string, l
 	return log
 }
 
+// Arrival is when a card came to the column it is in, as far as the commits
+// say.
+type Arrival struct {
+	Column string
+	When   time.Time
+}
+
+// Head returns the commit the board's repository is at, or "" if the board
+// is not in a repository or has no commit yet.
+func Head(ctx context.Context, root string) string {
+	if _, err := exec.LookPath("git"); err != nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	out, err := git(ctx, root, "rev-parse", "HEAD")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(out)
+}
+
+// Arrivals says for every card when it last came to a column: created
+// there, moved there, or brought back from the archive. A card that was
+// only renamed keeps the day it came. The key is the card's id of today.
+// It reads the whole history, so callers keep the answer for as long as
+// Head stays the same.
+func Arrivals(ctx context.Context, root string, columns []string) map[string]Arrival {
+	out := map[string]Arrival{}
+	if _, err := exec.LookPath("git"); err != nil {
+		return out
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	text, err := git(ctx, root, "log", "--format=%x1e%H%x1f%h%x1f%an%x1f%cI%x1f%s",
+		"--name-status", "-M", "--relative", "--", ".")
+	if err != nil {
+		return out
+	}
+	// today maps a name a card once had to the name it has now.
+	today := map[string]string{}
+	for _, e := range parse(text, columns) { // newest first
+		when, err := time.Parse(time.RFC3339, e.Date)
+		if err != nil {
+			continue
+		}
+		for _, c := range e.Changes {
+			id := c.Card
+			if now, ok := today[id]; ok {
+				id = now
+			}
+			if _, known := out[id]; known || id == "" {
+				continue
+			}
+			switch c.Kind {
+			case KindAdded, KindMoved, KindRestored:
+				out[id] = Arrival{Column: c.To, When: when}
+			case KindRenamed:
+				if c.Was != "" {
+					today[c.Was] = id
+				}
+			}
+		}
+	}
+	return out
+}
+
 // git runs one read-only Git command in dir. Paths are printed as they are,
 // not escaped, and Git takes no locks it does not need.
 func git(ctx context.Context, dir string, args ...string) (string, error) {

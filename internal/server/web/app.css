@@ -591,6 +591,19 @@ button { cursor: pointer; }
 .card-facts .card-tag { margin-left: 3px; }
 .field-hash { font-size: 12px; }
 .card-chip { color: var(--text); }
+/* A board may name values of a field that need attention (warn) or need it
+   urgently (alert). Their marks take the two tones the page has for that:
+   the one of what is overdue, and the one of what is broken. Only the mark
+   takes the tone, never the card. */
+.card-chip.is-warn, .field-chip.is-warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
+.card-chip.is-alert, .field-chip.is-alert { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 55%, transparent); background: var(--danger-bg); }
+.card-tag.is-warn, .field-hash.is-warn { color: var(--warn); }
+.card-tag.is-alert, .field-hash.is-alert { color: var(--danger); }
+/* The left of a card's last line: which project, and for how long the card
+   lies in its column. */
+.card-where { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.card-age { color: var(--faint); }
+.panel-age { text-transform: none; letter-spacing: 0; color: var(--faint); }
 /* Which project: its colour and its name, as a quiet label. */
 .card-project {
   display: flex; align-items: center; gap: 6px; min-width: 0;

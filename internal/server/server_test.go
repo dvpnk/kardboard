@@ -1017,3 +1017,64 @@ func TestHistory(t *testing.T) {
 		}
 	}
 }
+
+// What the board says about its values, and how long a card lies in its
+// column, reach the page with the state.
+func TestStateCarriesLevelsAndArrival(t *testing.T) {
+	settings(t, "user: arnold\n")
+	root := copyOfExample(t)
+	yaml, err := os.ReadFile(filepath.Join(root, "board.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(root, "board.yaml"),
+		strings.Replace(string(yaml), "    values: [pilot, release, later]\n", "    values: [pilot, release, later]\n    warn: [release]\n    alert: [pilot]\n", 1))
+	git(t, root, "init", "-q", "-b", "main")
+	git(t, root, "add", "-A")
+	git(t, root, "commit", "-q", "-m", "start")
+
+	type answer struct {
+		Boards []struct {
+			Fields []struct {
+				Name        string
+				Warn, Alert []string
+			}
+			Cards []struct{ ID, Column, Since string }
+		}
+	}
+	read := func(s *Server) answer {
+		t.Helper()
+		var a answer
+		if err := json.Unmarshal(get(t, s, "/api/state").Body.Bytes(), &a); err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	s := New(root)
+	b := read(s).Boards[0]
+	levels := ""
+	for _, f := range b.Fields {
+		if f.Name == "milestone" {
+			levels = fmt.Sprint(f.Warn, f.Alert)
+		}
+	}
+	if levels != "[release] [pilot]" {
+		t.Errorf("levels of milestone = %q", levels)
+	}
+	for _, c := range b.Cards {
+		if when, err := time.Parse(time.RFC3339, c.Since); err != nil || time.Since(when) > time.Minute {
+			t.Errorf("%s: since %q, %v", c.ID, c.Since, err)
+		}
+	}
+
+	// A card moved without a commit has no day yet: the commits still say
+	// the old column.
+	if err := os.Rename(filepath.Join(root, "planning", "offline-mode.md"), filepath.Join(root, "backlog", "offline-mode.md")); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range read(s).Boards[0].Cards {
+		if c.ID == "offline-mode" && (c.Column != "backlog" || c.Since != "") {
+			t.Errorf("moved without a commit: %+v", c)
+		}
+	}
+}

@@ -47,6 +47,9 @@ const TEXTS = {
     // The fields kard knows without board.yaml, when the board gives them no title.
     fieldNames: { assignee: "People", tags: "Tags", due: "Due", depends_on: "Depends on", created: "Created" },
     agent: "agent", waitingMe: "Waiting for me",
+    lastingToday: "since today", lastingYesterday: "since yesterday",
+    lastingDays: (n) => `for ${n} days`, lastingMonths: (n) => `for ${n} months`, lastingYears: (n) => `for ${n} years`,
+    inColumnSince: (date) => `in this column since ${date}`,
     queued: (agents) => `Queued: it is ${agents || "an agent"}'s turn`,
     waiting: (who) => (who ? `Waiting: a question for ${who}` : "Waiting: a question for whoever sees it"),
     activity: "Activity", files: "Files", comment: "Comment", question: "Question", ask: "Ask",
@@ -108,6 +111,9 @@ const TEXTS = {
     // The fields kard knows without board.yaml, when the board gives them no title.
     fieldNames: { assignee: "Personen", tags: "Tags", due: "Fällig", depends_on: "Hängt ab von", created: "Angelegt" },
     agent: "Agent", waitingMe: "Wartet auf mich",
+    lastingToday: "seit heute", lastingYesterday: "seit gestern",
+    lastingDays: (n) => `seit ${n} Tagen`, lastingMonths: (n) => `seit ${n} Monaten`, lastingYears: (n) => `seit ${n} Jahren`,
+    inColumnSince: (date) => `in dieser Spalte seit ${date}`,
     queued: (agents) => `In der Schlange: ${agents || "ein Agent"} ist dran`,
     waiting: (who) => (who ? `Wartet: eine Frage an ${who}` : "Wartet: eine Frage an alle, die sie sehen"),
     activity: "Aktivität", files: "Dateien", comment: "Kommentar", question: "Frage", ask: "Fragen",
@@ -171,6 +177,26 @@ export function size(n) {
   if (n >= 1 << 10) return `${Math.round(n / 1024)} KB`;
   return `${n} B`;
 }
+
+// lasting says for how long something has been so, from the moment it
+// began: "since today", "for 3 days", "for 4 months", "for 2 years". Days
+// up to 59, then months, then years, so the number stays small however
+// long a card lies.
+export function lasting(date) {
+  // Days of the calendar, not spans of 24 hours: what began last night
+  // began yesterday.
+  const then = new Date(date), now = new Date();
+  const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(then.getFullYear(), then.getMonth(), then.getDate())) / 86400000);
+  if (!(days >= 0)) return "";
+  if (days === 0) return t.lastingToday;
+  if (days === 1) return t.lastingYesterday;
+  if (days < 60) return t.lastingDays(days);
+  const months = Math.round(days / 30);
+  return months < 24 ? t.lastingMonths(months) : t.lastingYears(Math.round(days / 365));
+}
+
+// moment writes a point in time as a day, for a title: "27 Nov 2026".
+export const moment = (date) => new Date(date).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" });
 
 export function ago(date) {
   const seconds = (new Date(date).getTime() - Date.now()) / 1000;
