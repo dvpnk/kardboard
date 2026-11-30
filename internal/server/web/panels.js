@@ -336,7 +336,7 @@ function Say({ board, card }) {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.target.form.requestSubmit(); }
     if (e.key === "Escape") { e.stopPropagation(); e.target.blur(); }
   };
-  const tab = (on, label, click) => html`<button type="button" class=${on ? "is-on" : ""} aria-pressed=${String(on)} onClick=${click}>${label}</button>`;
+  const tab = (on, icon, label, click) => html`<button type="button" class=${on ? "is-on" : ""} aria-pressed=${String(on)} onClick=${click}><${Icon} name=${icon} /><span>${label}</span></button>`;
 
   return html`<form class="talk-form" onSubmit=${send}>
     ${!me(board) && html`<p class="panel-note">${code(t.mineHint)}</p>`}
@@ -345,12 +345,12 @@ function Say({ board, card }) {
       onInput=${(e) => setText(e.target.value)} onKeyDown=${keyDown}></textarea>
     <div class="talk-row">
       <div class="field-segments" role="group" aria-label=${t.activity}>
-        ${tab(!asking, t.comment, () => setAsking(false))}${tab(asking, t.question, () => setAsking(true))}
+        ${tab(!asking, "comment", t.comment, () => setAsking(false))}${tab(asking, "waiting", t.question, () => setAsking(true))}
       </div>
       ${asking && html`<input class="act-input" type="text" value=${to} placeholder=${t.askTo} aria-label=${t.askTo}
         list=${list} autocomplete="off" onInput=${(e) => setTo(e.target.value)} />
         <datalist id=${list}>${board.people.map((p) => html`<option key=${p.id} value=${p.id} label=${p.name || undefined}></option>`)}</datalist>`}
-      <button type="submit" class="act-button is-primary talk-send" disabled=${!text.trim()}>${asking ? t.ask : t.comment}</button>
+      <button type="submit" class="act-button is-primary talk-send" disabled=${!text.trim()}>${asking ? t.askQuestion : t.postComment}</button>
     </div>
   </form>`;
 }

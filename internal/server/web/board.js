@@ -116,10 +116,12 @@ function Column({ id, title, count, cards, target, doing = false, tool = null })
   return html`<div class=${cls("col", doing && "is-doing", over && state.drag && "is-drop")}
     onDragOver=${dragOver} onDragLeave=${dragLeave} onDrop=${drop}>
     <div class="col-head"><span>${title}</span>${tool}<span>${count}</span></div>
-    ${cards.length === 0 && html`<p class="col-none">${state.filter || activeFilters() > 0 ? t.noMatch : t.none}</p>`}
-    ${shown}
-    ${rest > 0 && html`<button class="col-more" type="button" onClick=${toggle}>${"+ " + t.more(rest)}</button>`}
-    ${full && cards.length > COLLAPSE_AFTER && html`<button class="col-more" type="button" onClick=${toggle}>${t.less}</button>`}
+    <div class="col-body">
+      ${cards.length === 0 && html`<p class="col-none">${state.filter || activeFilters() > 0 ? t.noMatch : t.none}</p>`}
+      ${shown}
+      ${rest > 0 && html`<button class="col-more" type="button" onClick=${toggle}>${"+ " + t.more(rest)}</button>`}
+      ${full && cards.length > COLLAPSE_AFTER && html`<button class="col-more" type="button" onClick=${toggle}>${t.less}</button>`}
+    </div>
   </div>`;
 }
 

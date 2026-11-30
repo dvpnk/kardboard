@@ -40,6 +40,7 @@ const ICONS = {
   text: () => html`<path d="M5 6h14M5 12h14M5 18h9"/>`,
   choice: () => html`<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/>`,
   // the panel: change the fields of the card
+  comment: () => html`<path d="M4 5h16v11H9l-5 4z"/>`,
   pencil: () => html`<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>`,
   // the state of a card: an agent's turn, or a question waiting for an answer
   queued: () => html`<path d="M7 4.5v15l11-7.5z"/>`,
