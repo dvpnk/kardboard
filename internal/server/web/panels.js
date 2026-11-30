@@ -18,6 +18,9 @@ import { Fields, isEditing, startEditing, textOf, TitleInput, FormButtons } from
 // onFiles, if given, takes files dropped onto the panel.
 function Panel({ kind = "", label, where, title, foot = null, onClose, onFiles = null, children }) {
   const [over, setOver] = useState(false);
+  // Asked once, when the panel is put on the page: it keeps the answer, so
+  // it comes in once and does not move again while it is open.
+  const [entering] = useState(() => state.entering);
   const dragOver = (e) => {
     if (!onFiles || !hasFiles(e)) return;
     e.preventDefault(); // this is what allows the drop
@@ -31,7 +34,7 @@ function Panel({ kind = "", label, where, title, foot = null, onClose, onFiles =
     setOver(false);
     onFiles(e.dataTransfer.files);
   };
-  return html`<aside class=${cls("panel", kind, over && "is-drop")} aria-label=${label}
+  return html`<aside class=${cls("panel", kind, entering && "is-entering", over && "is-drop")} aria-label=${label}
     onDragOver=${dragOver} onDragLeave=${dragLeave} onDrop=${drop}>
     <div class="panel-bar">
       <div class="panel-where">${where}</div>

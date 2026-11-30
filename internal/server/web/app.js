@@ -40,6 +40,10 @@ function App() {
     : state.open?.detail ? html`<${Detail} />` : null;
   // The room to move a card out from under the panel goes with the panel.
   if (!panel) state.room = false;
+  // A panel comes in from the right only where none was open before:
+  // going from card to card, or from the archive to a card, nothing moves.
+  state.entering = !!panel && !state.hadPanel;
+  state.hadPanel = !!panel;
   return html`
     <${TopBar} />
     <div class=${cls("shell", panel && "is-split", state.room && "is-room")}>

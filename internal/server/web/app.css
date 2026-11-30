@@ -31,6 +31,9 @@
      working column, the open card, an active filter, selected text, a
      card that waits for an answer and the question it waits on. It
      is a ground or a line, never the colour of text. Buttons stay ink.
+   - Little moves, and briefly. What moves says where it comes from: the
+     panel comes in from the right, a switch slides to its side. Under 200
+     milliseconds, and not at all where the system asks for less motion.
    - Native where it serves. Pickers stay the browser's own and are styled
      as far as the browser allows; tick boxes are drawn here, because every
      browser allows that. */
@@ -450,7 +453,9 @@ button { cursor: pointer; }
 
 /* ── Shell ───────────────────────────────────────────────────────────────── */
 
-.shell { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
+/* Clipped to the side, so the panel can come in from beyond the edge
+   without the page growing a scroll bar for that moment. */
+.shell { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; overflow-x: clip; }
 
 .shell-main { overflow: auto; padding: 0; min-width: 0; }
 
@@ -643,7 +648,8 @@ button { cursor: pointer; }
    board does not move when a card opens. It grows with the window. The
    board behind it stays as it is: a click on a card opens that one.
    Inside, it is built like the board: a bar along the top, then sections
-   that run across the whole width, divided by hairlines. */
+   that run across the whole width, each starting with a band that holds
+   its heading. */
 .panel {
   position: absolute; top: 0; right: 0; bottom: 0;
   width: var(--panel);
@@ -655,6 +661,11 @@ button { cursor: pointer; }
   display: flex; flex-direction: column;
 }
 .panel > * { flex: none; }
+/* The panel comes in from the right when it opens: a sheet laid over the
+   board. Once open it does not move again, whatever it shows next. */
+.panel.is-entering { animation: panel-in 180ms ease-out; }
+@keyframes panel-in { from { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .panel.is-entering { animation: none; } }
 /* A panel without a footer keeps some room below its last line. */
 .panel > :last-child:not(.panel-foot) { margin-bottom: 40px; }
 /* Everything in the panel keeps the same distance from its sides. */
@@ -690,11 +701,16 @@ button { cursor: pointer; }
 /* A heading inside the panel is a strip of its own, between two lines. */
 .panel-section, .issues-group {
   display: flex; align-items: center; gap: 8px;
-  font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: 0.12em; color: var(--dim);
+  font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: 0.12em; color: var(--text);
   margin: 0; padding-top: 12px; padding-bottom: 12px;
   border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
 }
-.panel-section { margin-top: 24px; }
+/* A section starts with a band: its heading in ink on a film of ink,
+   across the whole panel. Scrolling a long card, it is what the eye finds;
+   the facts beside the rows below (a size, a time) stay dim. The film and
+   not the sunken ground, because in the dark that one is too close to the
+   panel's own to be seen. */
+.panel-section { margin-top: 24px; background: var(--badge); }
 .issues-row + .issues-group { margin-top: 24px; }
 .panel-note { font: 12px var(--mono); color: var(--dim); background: var(--sunken); border-radius: var(--radius); padding: 8px 10px; margin: 0 20px 14px; }
 

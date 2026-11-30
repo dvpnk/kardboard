@@ -40,6 +40,8 @@ export const state = {
   drag: null,           // { board, card } while a card is being dragged
   edit: null,           // { key, draft } while the fields of the open card are being edited, see fields.js
   room: false,          // whether the columns have room to move out from under the panel, see Detail
+  hadPanel: false,      // whether a panel was open when the page was last drawn
+  entering: false,      // whether a panel opens in this drawing, so it comes in from the right
 };
 
 let rerender = () => {};
