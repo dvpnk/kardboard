@@ -565,24 +565,32 @@ button { cursor: pointer; }
    dots that open the card's menu appear there when the pointer or the
    keyboard is on the card, and push the marks aside. The room for that is
    kept free between title and marks all the time, so the title never
-   wraps differently. */
+   wraps differently.
+   Neither moves with transform nor fades with opacity: Safari runs those
+   on layers of their own, and in a column that scrolls it then splits the
+   column into layers and joins them again with every card the pointer
+   passes; the column jitters by half a pixel. left and colours are only
+   painted. */
 .card-marks {
+  position: relative; left: 0;
   display: inline-flex; flex: none; gap: 6px; margin-left: 18px;
-  transition: transform 160ms ease;
+  transition: left 160ms ease;
 }
 .card-dots {
   position: absolute; top: 0; right: 0;
   width: 22px; height: 20px; padding: 0;
-  font: 13px/1 var(--mono); color: var(--dim);
-  background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius);
-  opacity: 0; transition: opacity 160ms ease;
+  font: 13px/1 var(--mono); color: transparent;
+  background: transparent; border: 1px solid transparent; border-radius: var(--radius);
+  transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease;
 }
-.card:hover .card-dots, .card:focus-within .card-dots, .card-dots.is-open { opacity: 1; }
-.card:hover .card-marks, .card:focus-within .card-marks, .card-marks.is-aside { transform: translateX(-26px); }
+.card:hover .card-dots, .card:focus-within .card-dots, .card .card-dots.is-open {
+  color: var(--dim); background: var(--surface); border-color: var(--border-strong);
+}
+.card:hover .card-marks, .card:focus-within .card-marks, .card-marks.is-aside { left: -26px; }
 @media (prefers-reduced-motion: reduce) {
   .card-marks, .card-dots { transition: none; }
 }
-.card-dots:hover, .card-dots.is-open { background: var(--hover); color: var(--text); }
+.card .card-dots:hover, .card .card-dots.is-open { background: var(--hover); color: var(--text); }
 
 /* The lines below the title. Each has a left and a right place and never
    wraps, so the same fact sits at the same spot on every card. */
