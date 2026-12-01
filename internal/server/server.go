@@ -163,9 +163,11 @@ type stateJSON struct {
 
 type boardJSON struct {
 	// Key identifies the board in this response even if it has no usable id.
-	Key    string `json:"key"`
-	ID     string `json:"id"`
-	Name   string `json:"name"`
+	Key  string `json:"key"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Color is the board's own colour from board.yaml, if it has one.
+	Color  string `json:"color,omitempty"`
 	Root   string `json:"root"`
 	Source string `json:"source"`
 	// Error says why the board cannot be shown. Columns and cards are
@@ -357,6 +359,7 @@ func (s *Server) describe(ctx context.Context, l *registry.Loaded) boardJSON {
 	} else {
 		out.Name = b.Config.ID
 	}
+	out.Color = b.Config.Color
 	if l.Err != "" {
 		out.Error = l.Err
 		return out

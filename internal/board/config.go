@@ -60,9 +60,11 @@ var builtinFields = []Field{
 
 // Config is the content of board.yaml.
 type Config struct {
-	Version int      `yaml:"kardboard"`
-	ID      string   `yaml:"id"`
-	Name    string   `yaml:"name"`
+	Version int    `yaml:"kardboard"`
+	ID      string `yaml:"id"`
+	Name    string `yaml:"name"`
+	// Color is the board's colour in the UI, #rrggbb or #rgb.
+	Color   string   `yaml:"color"`
 	Sync    string   `yaml:"sync"`
 	Columns []Column `yaml:"columns"`
 	Fields  Fields   `yaml:"fields"`
@@ -251,6 +253,9 @@ func scalarList(n *yaml.Node) ([]string, bool) {
 
 // ParseConfig reads and checks board.yaml. It returns every violation it
 // finds; the config is only usable when the list is empty.
+// colorRe is a colour as board.yaml takes it: # and three or six hex digits.
+var colorRe = regexp.MustCompile(`^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`)
+
 func ParseConfig(data []byte) (*Config, []string) {
 	cfg := &Config{}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
@@ -284,6 +289,9 @@ func (c *Config) validate() []string {
 	}
 	if !slugRe.MatchString(c.ID) {
 		fail("id: %q is not a valid board id (a-z, 0-9, -)", c.ID)
+	}
+	if c.Color != "" && !colorRe.MatchString(c.Color) {
+		fail("color: %q is not a colour like \"#1c7ed6\" or \"#17d\"", c.Color)
 	}
 	switch c.Sync {
 	case "":

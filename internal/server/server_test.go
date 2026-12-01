@@ -88,12 +88,12 @@ type state struct {
 	Version string
 	Hidden  []string
 	Boards  []struct {
-		Key, ID, Name, Root, Source, Error, Sync string
-		User                                     *struct{ Name, Source string }
-		UserError                                string
-		Me                                       []string
-		People                                   []struct{ ID, Name string }
-		Columns                                  []struct {
+		Key, ID, Name, Color, Root, Source, Error, Sync string
+		User                                            *struct{ Name, Source string }
+		UserError                                       string
+		Me                                              []string
+		People                                          []struct{ ID, Name string }
+		Columns                                         []struct {
 			ID, Title   string
 			Doing, Done bool
 			Limit       int
@@ -136,9 +136,14 @@ func getState(t *testing.T, s *Server, query string) state {
 func TestStateOfOneBoard(t *testing.T) {
 	settings(t, "user: sly\nhidden: [atlas]\n")
 	root := copyOfExample(t)
+	writeFile(t, filepath.Join(root, "board.yaml"), strings.Replace(readFile(t, root, "board.yaml"), "sync: none", "sync: none\ncolor: \"#1c7ed6\"", 1))
 	s := New(root)
 	s.Version = "v1.2.3"
 	st := getState(t, s, "")
+
+	if c := st.Boards[0].Color; c != "#1c7ed6" {
+		t.Errorf("color %q", c)
+	}
 
 	if st.Version != "v1.2.3" {
 		t.Errorf("version %q", st.Version)

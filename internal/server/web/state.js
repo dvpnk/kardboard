@@ -58,8 +58,10 @@ export function applyTheme() {
 
 const PALETTE = ["#2f9e44", "#7950f2", "#e8590c", "#1c7ed6", "#c2255c", "#0c8599", "#e67700", "#5c7cfa"];
 
-// A board keeps its colour as long as the set of boards does not change.
-export const colourOf = (board) => PALETTE[Math.max(0, state.data.boards.indexOf(board)) % PALETTE.length];
+// A board has its own colour if board.yaml gives it one. Otherwise it gets
+// one of the palette, which it keeps as long as the set of boards does not
+// change.
+export const colourOf = (board) => board.color || PALETTE[Math.max(0, state.data.boards.indexOf(board)) % PALETTE.length];
 
 export const isHidden = (board) => {
   if (state.hidden === null) return state.data.hidden.includes(board.id);

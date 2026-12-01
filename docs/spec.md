@@ -101,6 +101,7 @@ fields:
 | `kardboard` | yes | Version of the format, currently `1` |
 | `id` | yes | Short name of the board, `[a-z0-9][a-z0-9-]*`. Prefix for references across boards |
 | `name` | no | Display name, otherwise the `id` |
+| `color` | no | Colour of the board in the UI, as `#rrggbb` or `#rgb`, in quotes. Otherwise the UI picks one from its own |
 | `sync` | no | `none` (default), `commit` or `push`, see [Git](#git) |
 | `columns` | yes | Columns in display order, at least one |
 | `fields` | no | Fields that cards may carry in their header |
@@ -1129,6 +1130,9 @@ like this:
   name not necessarily. "Only mine" across several boards depends on what you
   are called in each of them.
 
+- **A logo per board.** Beside `color`, a path to an image in the board's
+  directory, shown in place of the coloured dot. Put back for now: the
+  colour alone tells boards apart.
 - **Subdirectories in columns.** Ignored today. Conceivable as an archive or
   as a group of cards that belong together.
 - **Title in the heading instead of the header.** Chosen because that way the

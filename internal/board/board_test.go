@@ -270,6 +270,8 @@ func TestConfigRules(t *testing.T) {
 		{"id missing", "kardboard: 1\n" + cols, "not a valid board id"},
 		{"id invalid", "kardboard: 1\nid: Atlas Board\n" + cols, "not a valid board id"},
 		{"sync invalid", "kardboard: 1\nid: x\nsync: always\n" + cols, "not one of none, commit, push"},
+		{"color invalid", "kardboard: 1\nid: x\ncolor: blue\n" + cols, `color: "blue" is not a colour`},
+		{"color too short", "kardboard: 1\nid: x\ncolor: \"#12\"\n" + cols, "is not a colour"},
 		{"no columns", "kardboard: 1\nid: x\n", "at least one column"},
 		{"column id invalid", "kardboard: 1\nid: x\ncolumns:\n  - id: In Arbeit\n", "not a valid directory name"},
 		{"column twice", "kardboard: 1\nid: x\ncolumns:\n  - id: a\n  - id: a\n", "used twice"},
@@ -403,4 +405,13 @@ func TestFindRoot(t *testing.T) {
 			t.Errorf("err = %v", err)
 		}
 	})
+}
+
+func TestConfigColor(t *testing.T) {
+	for _, c := range []string{`"#1c7ed6"`, `"#17D"`, `""`} {
+		cfg, msgs := ParseConfig([]byte("kardboard: 1\nid: x\ncolor: " + c + "\ncolumns:\n  - id: a\n"))
+		if len(msgs) > 0 || cfg.Color != strings.Trim(c, `"`) {
+			t.Errorf("color %s: %v, %+v", c, msgs, cfg)
+		}
+	}
 }
