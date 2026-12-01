@@ -142,7 +142,8 @@ kard show <card> --json                  # what to do with one
 ```
 
 `kard list` gives the cards in the board's order: the topmost one is the
-next. Take them from the top.
+next. Take them from the top. A card's `rank` field is its place in that
+order; change it with `kard move --before`, never with `kard set`.
 
 In the card's JSON, read all of these before you start:
 
