@@ -96,6 +96,7 @@ function describe(change, board) {
     case "archived": return t.hArchived(column(change.from));
     case "restored": return t.hRestored(column(change.to)) + also;
     case "renamed": return t.hRenamed(change.was) + also;
+    case "ranked": return t.hRanked(column(change.to));
     default: return t.hEdited;
   }
 }
@@ -105,14 +106,18 @@ function describe(change, board) {
 // subject. inCard is true in a card's own history, where the card need not
 // be named again.
 function HistoryRow({ board, entry, inCard = false, project = false }) {
-  const cards = entry.changes.filter((c) => c.kind !== "other");
+  // Cards that only got a rank for the card placed or moved are not
+  // news of their own; the subject of such a commit names that card.
+  const all = entry.changes.filter((c) => c.kind !== "other");
+  const placed = /^rank ([^:\s]+):/.exec(entry.subject)?.[1];
+  const cards = all.some((c) => c.kind !== "ranked") ? all.filter((c) => c.kind !== "ranked") : all.filter((c) => !placed || c.card === placed);
   const one = cards.length === 1 ? cards[0] : null;
   const card = one && board.cards.find((c) => c.id === one.card);
 
   // A card that moved, appeared or went away is the news itself: the row
   // names the card and says where it went. A commit that changed a card's
   // text says more in its own subject, so that leads and the card follows.
-  const placeChanged = one && ["moved", "added", "removed", "archived", "restored"].includes(one.kind);
+  const placeChanged = one && ["moved", "added", "removed", "archived", "restored", "ranked"].includes(one.kind);
   let headline = entry.subject;
   let what;
   if (inCard && one) { headline = describe(one, board); what = entry.subject; }

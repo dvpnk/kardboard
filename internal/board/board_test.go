@@ -315,7 +315,7 @@ func TestConfigDefaultsAndOrder(t *testing.T) {
 	}
 	// declared fields in file order; assignee and tags are redeclared, so
 	// they are not repeated among the built-in ones
-	want := []string{"assignee", "size", "tags", "owner", "estimate", "blocked", "related", "reviewer", "due", "depends_on", "created"}
+	want := []string{"assignee", "size", "tags", "owner", "estimate", "blocked", "related", "reviewer", "due", "depends_on", "created", "rank"}
 	if !slices.Equal(names, want) {
 		t.Errorf("fields = %v, want %v", names, want)
 	}

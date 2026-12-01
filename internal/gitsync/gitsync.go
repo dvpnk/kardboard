@@ -268,6 +268,8 @@ func Messages(res *board.ChangeResult) []string {
 	var out []string
 	if res.Moved {
 		out = append(out, fmt.Sprintf("move %s: %s -> %s", res.ID, res.From, res.To))
+	} else if res.Ranked {
+		out = append(out, fmt.Sprintf("rank %s: %s", res.ID, res.To))
 	}
 	edited := false
 	for name, value := range res.Set {
@@ -318,6 +320,12 @@ func Change(ctx context.Context, b *board.Board, id string, ch board.Change) (*R
 		if err := clean(ctx, b.Root, c.ID, oldPath); err != nil {
 			return nil, err
 		}
+		// A place may give the other cards of the column a rank too.
+		if ch.Place != nil {
+			if err := cleanColumns(ctx, b, c, ch); err != nil {
+				return nil, err
+			}
+		}
 	}
 	res, err := b.Change(id, ch)
 	if err != nil {
@@ -334,12 +342,14 @@ func Change(ctx context.Context, b *board.Board, id string, ch board.Change) (*R
 	if res.Path != oldPath {
 		paths = append(paths, res.Path)
 	}
+	paths = append(paths, res.Others...)
 	if err := commit(lctx, b.Root, Messages(res), paths...); err != nil {
 		if res.Path != oldPath {
 			_, _ = git(lctx, b.Root, "reset", "--quiet", "--", res.Path)
 			_ = os.Remove(filepath.Join(b.Root, filepath.FromSlash(res.Path)))
 		}
-		if _, undoErr := git(lctx, b.Root, "checkout", "--quiet", "HEAD", "--", oldPath); undoErr != nil {
+		back := append([]string{oldPath}, res.Others...)
+		if _, undoErr := git(lctx, b.Root, append([]string{"checkout", "--quiet", "HEAD", "--"}, back...)...); undoErr != nil {
 			return nil, fmt.Errorf("git commit failed (%w), and card %s could not be put back: %v", err, res.ID, undoErr)
 		}
 		return nil, fmt.Errorf("nothing was changed, because git commit failed: %w", err)
@@ -371,6 +381,26 @@ func Check(ctx context.Context, b *board.Board, id string) error {
 	}
 	if c, ok := b.Card(id); ok {
 		return clean(ctx, b.Root, c.ID, c.Path)
+	}
+	return nil
+}
+
+// cleanColumns insists that no card of the column a place puts card c in
+// has changes waiting to be committed: placing may give them a rank.
+func cleanColumns(ctx context.Context, b *board.Board, c *board.Card, ch board.Change) error {
+	col := ch.Column
+	if col == "" {
+		col = c.Column
+		if other, ok := b.Card(ch.Place.Before + ch.Place.After); ok {
+			col = other.Column
+		}
+	}
+	for _, other := range b.Cards {
+		if other.Column == col && other != c {
+			if err := clean(ctx, b.Root, other.ID, other.Path); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

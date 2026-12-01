@@ -164,6 +164,7 @@ Built in, usable without a declaration:
 | `due` | `date` | due date |
 | `depends_on` | `cards` | cards that must be finished first |
 | `created` | `date` | creation date, set by `kard new` |
+| `rank` | `number` | place in the column, set by `kard move --before` and the like, see [Order in a column](#order-in-a-column) |
 
 A built-in field may be narrowed under `fields`: `tags` with fixed `values`,
 `assignee` as required in a column. The type stays the same.
@@ -171,6 +172,32 @@ A built-in field may be narrowed under `fields`: `tags` with fixed `values`,
 `status`, `column`, `id` and `title` are forbidden in the header. This
 information is in the path, the file name or the heading, and two sources for
 the same information drift apart.
+
+### Order in a column
+
+A column shows its cards in an order that people choose, and `kard list` and
+the UI show the same order. For agents the topmost card of a column is the
+next one.
+
+- **Cards with `rank` come first**, the smallest number on top. Cards
+  without `rank` follow, by file name. A board in which nobody has ordered
+  anything is therefore ordered by file name, as before.
+- **A column with `done` is ordered by time instead:** the card that came
+  last is on top. When it came is what the commits say, as for the time a
+  card lies in its column. Cards for which the commits say nothing, on a
+  board outside Git for instance, follow by file name. `rank` does not count
+  there, and nobody places a card in such a column.
+- **Placing changes as little as possible.** `kard move <card> --before
+  <other>` gives the card a `rank` between the two neighbours; only this
+  card changes. If there is no whole number left between them, the ranked
+  cards of the column are numbered anew in steps of 1024. If the card goes
+  below cards without `rank`, those above it get one, in their order.
+- **A card that changes its column without a place loses its `rank`**, also
+  with `kard take` and `kard done`. It then stands among the cards without
+  one. A new card has none either.
+- **Placing is not changing a card.** A card that only changes its place,
+  and the neighbours that get a `rank` for it, may belong to someone else;
+  no `--force` is needed.
 
 ### Who a card belongs to
 
@@ -476,6 +503,7 @@ Commit messages have a fixed form, so that `git log` is the board's record:
 
 ```
 move export-as-pdf: backlog -> working_on
+rank export-as-pdf: backlog
 assign export-as-pdf: arnold, sly
 unassign export-as-pdf
 edit export-as-pdf
@@ -491,6 +519,10 @@ restore set-up-project
 
 `kard archive` with several cards writes `archive 3 cards` and names them
 below.
+
+`rank` stands for a card that changes only its place in its column. Cards that
+get a `rank` for it go into the same commit, also when a card is moved to its
+place in another column.
 
 `edit` stands for any change to fields other than `assignee` and to the text. If
 an action does several things, such as `kard take` (move and assign), the
@@ -681,7 +713,8 @@ Changing cards:
 | Command | Column | Person | Effect |
 |---|---|---|---|
 | `kard new "<title>" [-c column] [--set field=value] [--id id] [--text file]` | | | creates a card, with `--text` including its text |
-| `kard move <card> <column>` | changes | stays | moves the card |
+| `kard move <card> <column>` | changes | stays | moves the card, without a place, see [Order in a column](#order-in-a-column) |
+| `kard move <card> [column] --before <card> \| --after <card> \| --top \| --bottom` | changes or stays | stays | puts the card at that place in the column; without a column in its own column, or with `--before` and `--after` in the column of the other card |
 | `kard take <card> [--add]` | goes to the first column with `doing` | becomes you, with `--add` you join | starts work on the card |
 | `kard done <card>` | goes to the first column with `done` | stays | finishes the card |
 | `kard assign <card> <person>… [--add]` | stays | is replaced, with `--add` added to | assigns the card. `kard give` is the same |
@@ -864,10 +897,14 @@ If you are in a board, it is included, even if it is not registered.
   port 4712, and only answers requests that name `localhost` as their target.
 - **Changing as in the CLI.** Cards can be dragged to another column, and the
   card view offers Take, Finish, Move, assigning people and changing title,
-  fields and text. When one board is shown, the + in a column's heading
-  creates a card there from a title, like `kard new -c`, and opens it in edit
-  mode. Each of these actions is exactly the command of the same
-  name, with the same rules. If a rule refuses, the page shows the reason and
+  fields and text. When one board is shown, a card dropped onto another card
+  goes before or after it, depending on which half it is dropped on; a line
+  shows where. That is `kard move --before` or `--after`, also within its own
+  column. Dropped on free space it goes into the column without a place.
+  Columns with `done` take no place. The + in a column's heading creates a
+  card there from a title, like `kard new -c`, and opens it in edit mode.
+  Each of these actions is exactly the command of the same name, with the
+  same rules. If a rule refuses, the page shows the reason and
   offers to do it anyway. That corresponds to `--force`.
 - **Editing in one step.** You change title, fields and text in an edit mode,
   the text as Markdown with a preview. What you change there only goes to the
@@ -1092,8 +1129,6 @@ like this:
   name not necessarily. "Only mine" across several boards depends on what you
   are called in each of them.
 
-- **Order within a column.** The directory has none. Either the board sorts by
-  a field, or the order needs a place of its own.
 - **Subdirectories in columns.** Ignored today. Conceivable as an archive or
   as a group of cards that belong together.
 - **Title in the heading instead of the header.** Chosen because that way the

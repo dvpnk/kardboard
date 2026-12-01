@@ -55,6 +55,7 @@ var builtinFields = []Field{
 	{Name: "due", Type: TypeDate},
 	{Name: "depends_on", Type: TypeCards},
 	{Name: "created", Type: TypeDate},
+	{Name: FieldRank, Type: TypeNumber},
 }
 
 // Config is the content of board.yaml.

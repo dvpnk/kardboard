@@ -49,6 +49,7 @@ kard new "Title" -c backlog --set size=M --set tags=feature,ui
 echo "What needs doing." | kard new "Title" --text -
 kard take <card>                 # assign to the current person, move to the doing column
 kard move <card> <column>
+kard move <card> --before <other>    # or --after, --top, --bottom: its place in the column
 kard done <card>
 kard assign <card> <person>      # --add keeps the others on it
 kard unassign <card>
@@ -139,6 +140,9 @@ that are your turn have the state `queued`.
 kard list --state queued --mine --json   # the cards that are your turn
 kard show <card> --json                  # what to do with one
 ```
+
+`kard list` gives the cards in the board's order: the topmost one is the
+next. Take them from the top.
 
 In the card's JSON, read all of these before you start:
 

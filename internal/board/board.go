@@ -97,6 +97,7 @@ func Load(root string) (*Board, error) {
 		return nil, err
 	}
 	b.checkBoardRules()
+	b.Sort(nil)
 	return b, nil
 }
 

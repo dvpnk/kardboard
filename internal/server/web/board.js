@@ -51,6 +51,7 @@ function Lane({ board }) {
       openCard(board, answer.card).then(() => { if (state.open?.detail) startEditing(board, state.open.detail); });
     }));
     return html`<${Column} key=${key} title=${col.title} count=${count} doing=${col.doing} tool=${tool} create=${create}
+      placing=${board.writable && !col.done}
       cards=${shown.map((c) => html`<${Card} key=${c.id} card=${c} board=${board} done=${col.done} doing=${col.doing} />`)}
       target=${() => (state.drag?.board.key === board.key ? col : null)} />`;
   })}</div></section>`;
@@ -80,36 +81,75 @@ function Overview({ boards }) {
 // dropAction says what dropping the dragged card on a board column does, or
 // null if it cannot be dropped there. Dropping an unassigned card on the
 // column for work in progress takes it; everything else is a plain move.
-// Columns are compared by id: the boards may have been reloaded meanwhile.
-function dropAction(target) {
+// place puts it before or after a card of that column, like kard move
+// --before; within its own column only a place moves it, and only to where
+// it is not already. Columns are compared by id: the boards may have been
+// reloaded meanwhile.
+function dropAction(target, place = null) {
   const drag = state.drag;
-  if (!drag || !target || drag.card.column === target.id) return null;
+  if (!drag || !target) return null;
+  const extra = place ? { place } : {};
+  if (drag.card.column === target.id) {
+    if (!place) return null;
+    const cards = drag.board.cards.filter((c) => c.column === target.id);
+    const others = cards.filter((c) => c.id !== drag.card.id);
+    const i = others.findIndex((c) => c.id === (place.before ?? place.after)) + (place.after ? 1 : 0);
+    if (cards.findIndex((c) => c.id === drag.card.id) === i) return null;
+    return { action: "move", extra };
+  }
   const firstDoing = drag.board.columns.find((c) => c.doing);
-  if (target.id === firstDoing?.id && people(drag.card).length === 0 && me(drag.board)) return { action: "take" };
-  return { action: "move", extra: { column: target.id } };
+  if (target.id === firstDoing?.id && people(drag.card).length === 0 && me(drag.board)) return { action: "take", extra };
+  return { action: "move", extra: { column: target.id, ...extra } };
+}
+
+// placeAt says where in a column the pointer puts the dragged card: before
+// or after the card under it, by the half it is over. Over free space, or
+// over the dragged card itself, it is no place.
+function placeAt(e) {
+  const el = e.target.closest?.(".card[data-id]");
+  if (!el || el.dataset.id === state.drag?.card.id) return null;
+  const box = el.getBoundingClientRect();
+  return e.clientY < box.top + box.height / 2 ? { before: el.dataset.id } : { after: el.dataset.id };
+}
+
+// setMark shows where the card would go, and redraws only if that changed:
+// dragover comes many times a second.
+function setMark(place) {
+  const mark = place && { id: place.before ?? place.after, before: !!place.before };
+  if (mark?.id === state.mark?.id && mark?.before === state.mark?.before) return;
+  state.mark = mark;
+  refresh();
 }
 
 function endDrag() {
   state.drag = null;
+  state.mark = null;
   refresh();
 }
 
 // Column draws one column. target returns the board column that a card
 // dropped here goes to, for the card being dragged right now.
-function Column({ title, count, cards, target, doing = false, tool = null, create = null }) {
+function Column({ title, count, cards, target, doing = false, tool = null, create = null, placing = false }) {
   const [over, setOver] = useState(false);
   const [adding, setAdding] = useState(false);
   useEffect(() => { if (!state.drag) setOver(false); }, [state.drag]);
 
   const dragOver = (e) => {
-    if (!dropAction(target())) return;
+    const place = placing ? placeAt(e) : null;
+    const what = dropAction(target(), place);
+    setMark(what && place);
+    if (!what) return;
     e.preventDefault(); // this is what allows the drop
     e.dataTransfer.dropEffect = "move";
     setOver(true);
   };
-  const dragLeave = (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false); };
+  const dragLeave = (e) => {
+    if (e.currentTarget.contains(e.relatedTarget)) return;
+    setOver(false);
+    setMark(null);
+  };
   const drop = (e) => {
-    const what = dropAction(target());
+    const what = dropAction(target(), placing ? placeAt(e) : null);
     if (!what) return;
     e.preventDefault();
     const { board, card } = state.drag;
@@ -204,6 +244,7 @@ function Card({ card, board, done = false, doing = false, project = false }) {
   const due = card.fields.due;
   const late = isLate(card, board);
   const dragged = state.drag?.board.key === board.key && state.drag?.card.id === card.id;
+  const mark = state.drag?.board.key === board.key && state.mark?.id === card.id ? (state.mark.before ? "is-mark-before" : "is-mark-after") : "";
 
   const facts = [];
   for (const field of board.fields) {
@@ -254,8 +295,8 @@ function Card({ card, board, done = false, doing = false, project = false }) {
     attach(board, card.id, e.dataTransfer.files);
   };
 
-  return html`<div class=${cls("card", done && "is-done", isOpen && "is-open", dragged && "is-dragging", fileOver && "is-drop")}
-    role="button" tabindex="0" title=${fileOver ? t.dropHere : card.path} draggable=${board.writable ? true : undefined}
+  return html`<div class=${cls("card", done && "is-done", isOpen && "is-open", dragged && "is-dragging", fileOver && "is-drop", mark)}
+    role="button" tabindex="0" data-id=${card.id} title=${fileOver ? t.dropHere : card.path} draggable=${board.writable ? true : undefined}
     onClick=${() => openCard(board, card)} onKeyDown=${keyDown}
     onDragStart=${board.writable ? dragStart : undefined} onDragEnd=${board.writable ? endDrag : undefined}
     onDragOver=${board.writable ? fileOverCard : undefined} onDragLeave=${board.writable ? fileLeave : undefined}

@@ -117,6 +117,10 @@ type Change struct {
 	// changed since, Change refuses with a *StaleError instead of
 	// overwriting what is new. Empty skips the check.
 	Base string
+	// Place puts the card at a place in its column, or in Column if set.
+	// Without Column, Before and After name the column too. Nil leaves
+	// the place: a card that changes its column then loses its rank.
+	Place *Place
 }
 
 // ChangeResult says what Change did.
@@ -134,11 +138,15 @@ type ChangeResult struct {
 	// Text says whether the title or the text changed, or the file in a
 	// way that is no field.
 	Text bool `json:"text,omitempty"`
+	// Ranked says whether the card got a new place in its column. Others
+	// are the paths of the cards that got a rank for it.
+	Ranked bool     `json:"ranked,omitempty"`
+	Others []string `json:"others,omitempty"`
 }
 
 // Changed reports whether anything happened.
 func (r *ChangeResult) Changed() bool {
-	return r.Moved || len(r.Set) > 0 || len(r.Removed) > 0 || r.Text
+	return r.Moved || len(r.Set) > 0 || len(r.Removed) > 0 || r.Text || r.Ranked || len(r.Others) > 0
 }
 
 // Change moves a card, edits its header and replaces its text. Moving
@@ -148,14 +156,26 @@ func (b *Board) Change(id string, ch Change) (*ChangeResult, error) {
 	if err := b.writable(); err != nil {
 		return nil, err
 	}
-	if ch.File != nil && (ch.Column != "" || len(ch.Set) > 0 || ch.Text != nil) {
-		return nil, errors.New("a whole file replaces everything; it cannot go with a move, fields or a text")
+	if ch.File != nil && (ch.Column != "" || len(ch.Set) > 0 || ch.Text != nil || ch.Place != nil) {
+		return nil, errors.New("a whole file replaces everything; it cannot go with a move, a place, fields or a text")
 	}
 	c, err := b.one(id)
 	if err != nil {
 		return nil, err
 	}
 	target := c.Column
+	if ch.Place != nil {
+		if err := ch.Place.check(); err != nil {
+			return nil, err
+		}
+		other, err := b.neighbour(ch.Place)
+		if err != nil {
+			return nil, err
+		}
+		if other != nil && ch.Column == "" {
+			target = other.Column
+		}
+	}
 	if ch.Column != "" {
 		col, err := b.column(ch.Column)
 		if err != nil {
@@ -168,11 +188,35 @@ func (b *Board) Change(id string, ch Change) (*ChangeResult, error) {
 		return nil, err
 	}
 
+	// The card's rank: from its place, or gone when it changes its column
+	// without one. A rank set by hand is left as it is.
+	var rk *ranking
+	switch {
+	case ch.Place != nil && slices.Contains(names, FieldRank):
+		return nil, errors.New("a place and rank= cannot go together")
+	case ch.Place != nil:
+		col, err := b.column(target)
+		if err != nil {
+			return nil, err
+		}
+		r, err := b.placement(c, col, ch.Place)
+		if err != nil {
+			return nil, err
+		}
+		if !r.same {
+			rk = &r
+		}
+	case target != c.Column && !slices.Contains(names, FieldRank):
+		if _, ok := c.Rank(); ok {
+			rk = &ranking{}
+		}
+	}
+
 	src := filepath.Join(b.Root, filepath.FromSlash(c.Path))
 	// The file is read when its content will change, and only once, so
 	// what is checked against Base is what gets changed.
 	var data string
-	if len(names) > 0 || ch.Text != nil || ch.File != nil {
+	if len(names) > 0 || ch.Text != nil || ch.File != nil || rk != nil {
 		raw, err := os.ReadFile(src)
 		if err != nil {
 			return nil, err
@@ -226,6 +270,18 @@ func (b *Board) Change(id string, ch Change) (*ChangeResult, error) {
 				res.Set[name] = values[name]
 			}
 		}
+		if rk != nil {
+			old, had := c.Rank()
+			switch {
+			case rk.own == nil && had:
+				edits = append(edits, FieldRank)
+				nodes[FieldRank] = nil
+			case rk.own != nil && (!had || old != float64(*rk.own)):
+				edits = append(edits, FieldRank)
+				nodes[FieldRank] = rankNode(*rk.own)
+			}
+			res.Ranked = ch.Place != nil && (slices.Contains(edits, FieldRank) || len(rk.others) > 0)
+		}
 		if len(edits) > 0 {
 			if newText, err = editHead(data, edits, nodes); err != nil {
 				return nil, fmt.Errorf("%s: %w", c.Path, err)
@@ -246,7 +302,10 @@ func (b *Board) Change(id string, ch Change) (*ChangeResult, error) {
 		return res, nil
 	}
 
-	if !ch.Force {
+	// A card that only changes its place is not changed: its owners need
+	// not be asked.
+	onlyPlace := !res.Moved && len(res.Set) == 0 && len(res.Removed) == 0 && !res.Text
+	if !ch.Force && !onlyPlace {
 		// A card belongs to everyone it is assigned to. Whoever is not
 		// among them leaves it alone.
 		if owners := c.Assignees(); len(owners) > 0 {
@@ -282,6 +341,10 @@ func (b *Board) Change(id string, ch Change) (*ChangeResult, error) {
 
 	// Work out everything that can fail before touching the disk.
 	rewrite := newText != data
+	others, err := b.reranked(rk)
+	if err != nil {
+		return nil, err
+	}
 	if res.Moved {
 		if _, err := os.Lstat(dst); err == nil {
 			return nil, fmt.Errorf("%s already exists", newPath)
@@ -306,7 +369,46 @@ func (b *Board) Change(id string, ch Change) (*ChangeResult, error) {
 		}
 		c.Path, c.Column, res.Path = newPath, target, newPath
 	}
+	for _, o := range others {
+		if err := writeFileAtomic(filepath.Join(b.Root, filepath.FromSlash(o.card.Path)), o.text); err != nil {
+			return nil, err
+		}
+		o.card.Problems, o.card.refs, o.card.rejected = nil, nil, nil
+		o.card.parse(b.Config, o.text)
+		res.Others = append(res.Others, o.card.Path)
+	}
 	return res, nil
+}
+
+// rerank is the new text of a card that gets a rank for another one.
+type rerank struct {
+	card *Card
+	text string
+}
+
+// reranked works out the new texts of the cards a placement gives a rank,
+// in the order of the board.
+func (b *Board) reranked(rk *ranking) ([]rerank, error) {
+	if rk == nil {
+		return nil, nil
+	}
+	var out []rerank
+	for _, card := range b.Cards {
+		n, ok := rk.others[card]
+		if !ok {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(b.Root, filepath.FromSlash(card.Path)))
+		if err != nil {
+			return nil, err
+		}
+		text, err := editHead(string(raw), []string{FieldRank}, map[string]*yaml.Node{FieldRank: rankNode(n)})
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", card.Path, err)
+		}
+		out = append(out, rerank{card: card, text: text})
+	}
+	return out, nil
 }
 
 // ── New ─────────────────────────────────────────────────────────────────────

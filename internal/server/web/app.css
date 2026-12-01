@@ -664,6 +664,12 @@ button { cursor: pointer; }
 .card.is-lifted { background: var(--surface); box-shadow: inset 0 0 0 1px var(--text); }
 .card.is-dragging { opacity: 0.5; outline: 1px dashed var(--dim); outline-offset: -1px; }
 .col.is-drop { outline: 2px dashed var(--text); outline-offset: -2px; background: var(--hover); }
+/* Dropped onto a card, the dragged card goes before or after it: a bar of
+   ink above or below that card says where. The column then needs no frame
+   of its own. */
+.card.is-mark-before { box-shadow: inset 0 3px 0 var(--accent); }
+.card.is-mark-after { box-shadow: inset 0 -3px 0 var(--accent); }
+.col.is-drop:has(.is-mark-before, .is-mark-after) { outline: 0; background: none; }
 /* Files dragged in from outside are attached to the card they are dropped
    on, in its column or in its panel. */
 .card.is-drop { outline: 2px dashed var(--text); outline-offset: -2px; background: var(--hover); }

@@ -18,6 +18,7 @@ const ICONS = {
   history: () => html`<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.4"/><path d="M3.5 3.8v4.6h4.6"/><path d="M12 7.5V12l3 2"/>`,
   // history rows: a card moved, appeared, went away, or was changed
   moved: () => html`<path d="M5 12h14M13 6l6 6-6 6"/>`,
+  ranked: () => html`<path d="M8 19V5M4.5 8.5 8 5l3.5 3.5M16 5v14M12.5 15.5 16 19l3.5-3.5"/>`,
   added: () => html`<path d="M12 5v14M5 12h14"/>`,
   removed: () => html`<path d="M5 12h14"/>`,
   // a card went into the archive, or came back out of it; the first is

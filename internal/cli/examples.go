@@ -13,7 +13,7 @@ var examples = map[string]string{
 	"list":     "  kard list\n  kard list working_on --json\n  kard list --mine --all\n  kard list --state queued --mine --json   # what waits for an agent\n  kard list --archived",
 	"show":     "  kard show export-as-pdf\n  kard show export-as-pdf --json   # fields, body, sum, activity and what the column asks of an agent",
 	"log":      "  kard log\n  kard log export-as-pdf -n 5",
-	"move":     "  kard move export-as-pdf working_on",
+	"move":     "  kard move export-as-pdf working_on\n  kard move export-as-pdf --top\n  kard move export-as-pdf --before print-templates\n  kard move export-as-pdf working_on --after login-fails",
 	"take":     "  kard take export-as-pdf\n  kard take export-as-pdf --add   # join the people on it",
 	"done":     "  kard done export-as-pdf",
 	"assign":   "  kard assign export-as-pdf sly\n  kard assign export-as-pdf arnold,sly\n  kard assign export-as-pdf arnold --add",

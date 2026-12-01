@@ -368,6 +368,7 @@ func (s *Server) describe(ctx context.Context, l *registry.Loaded) boardJSON {
 		out.Fields = append(out.Fields, fieldJSON{Name: f.Name, Title: f.Label(), Type: string(f.Type), Values: f.Values, Warn: f.Warn, Alert: f.Alert})
 	}
 	arrivals := s.arrivals(ctx, b)
+	b.Sort(gitlog.Arrived(arrivals, b.Cards))
 	for _, c := range b.Cards {
 		out.Cards = append(out.Cards, since(withState(b, c), arrivals))
 	}
@@ -650,6 +651,9 @@ type actionRequest struct {
 	// Column is the target of move, the column of new and of restore if
 	// set; for new, empty means the first column.
 	Column string `json:"column"`
+	// Place puts the card at a place in its column, like kard move
+	// --before; mostly with move and take.
+	Place *board.Place `json:"place"`
 	// People are the names for assign and unassign.
 	People []string `json:"people"`
 	// Add makes take and assign keep the people already on the card.
@@ -810,8 +814,8 @@ func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch req.Action {
 	case "move":
-		if req.Column == "" {
-			err = errors.New("move needs a column")
+		if req.Column == "" && req.Place == nil {
+			err = errors.New("move needs a column or a place")
 		}
 		ch = board.Change{Column: req.Column}
 	case "take":
@@ -849,6 +853,7 @@ func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ch.User, ch.Force = user, req.Force
+	ch.Place = req.Place
 
 	res, err := gitsync.Change(ctx, b, req.Card, ch)
 	if res != nil {

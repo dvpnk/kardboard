@@ -254,7 +254,9 @@ the board sees the same. The first row that fits applies:
   back; one that does not exist does.
 
 `kard list --json` and `kard show --json` carry `state` and `waiting_for`.
-`kard list --state queued` lists only the cards in that state.
+`kard list --state queued` lists only the cards in that state, in the order
+of the board: the topmost card is the next, see [Order in a
+column](spec.md#order-in-a-column).
 
 ## A card's way through
 

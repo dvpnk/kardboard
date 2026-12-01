@@ -526,6 +526,10 @@ func TestActions(t *testing.T) {
 		{`{"board":"demo","action":"new","title":"  "}`, 400, "title must be one line", ""},
 
 		{`{"board":"demo","card":"offline-mode","action":"move"}`, 400, "move needs a column", ""},
+		// a place, like kard move --before, also within the card's column
+		{`{"board":"demo","card":"offline-mode","action":"move","place":{"before":"export-as-pdf"}}`, 200, `"ranked":true`, ""},
+		{`{"board":"demo","card":"offline-mode","action":"move","place":{"before":"export-as-pdf"}}`, 200, `"moved":false`, ""},
+		{`{"board":"demo","card":"set-up-project","action":"move","place":{"top":true}}`, 400, "take no place", ""},
 		{`{"board":"demo","card":"offline-mode","action":"move","column":"nope"}`, 400, "no column", ""},
 		{`{"board":"demo","card":"offline-mode","action":"set","set":["size=XXL"]}`, 400, "size: must be one of", ""},
 		{`{"board":"demo","card":"offline-mode","action":"set"}`, 400, "set needs", ""},

@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/dvpnk/kardboard/internal/board"
 )
 
 // Kinds of change to a card.
@@ -23,6 +25,7 @@ const (
 	KindAdded   = "added"   // the card appeared
 	KindMoved   = "moved"   // the card went to another column
 	KindEdited  = "edited"  // the card's content changed
+	KindRanked  = "ranked"  // only the card's place in its column changed
 	KindRenamed = "renamed" // the card's file name changed
 	KindRemoved = "removed" // the card went away
 	// The card went into the archive, as archive/<month>/<card>/card.md.
@@ -190,6 +193,18 @@ func Arrivals(ctx context.Context, root string, columns []string) map[string]Arr
 	return out
 }
 
+// Arrived says when each card came to the column it is in now, as
+// board.Sort takes it. A card moved without a commit is left out.
+func Arrived(arrivals map[string]Arrival, cards []*board.Card) map[string]time.Time {
+	out := map[string]time.Time{}
+	for _, c := range cards {
+		if a, ok := arrivals[c.ID]; ok && a.Column == c.Column {
+			out[c.ID] = a.When
+		}
+	}
+	return out
+}
+
 // git runs one read-only Git command in dir. Paths are printed as they are,
 // not escaped, and Git takes no locks it does not need.
 func git(ctx context.Context, dir string, args ...string) (string, error) {
@@ -214,8 +229,14 @@ func parse(out string, columns []string) []Entry {
 			continue
 		}
 		e := Entry{Hash: head[0], Short: head[1], Author: head[2], Date: head[3], Subject: head[4], Changes: []Change{}}
+		// A card that changes in place in a commit that moves or places a
+		// card only got its rank: the commit gives no other reason.
+		placing := strings.HasPrefix(e.Subject, "rank ") || strings.HasPrefix(e.Subject, "move ")
 		for _, line := range lines[1:] {
 			if c, ok := change(strings.Split(line, "\t"), columns); ok {
+				if placing && c.Kind == KindEdited {
+					c.Kind = KindRanked
+				}
 				e.Changes = append(e.Changes, c)
 			}
 		}

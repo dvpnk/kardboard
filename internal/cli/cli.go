@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/dvpnk/kardboard/internal/board"
+	"github.com/dvpnk/kardboard/internal/gitlog"
 	"github.com/dvpnk/kardboard/internal/gitsync"
 	"github.com/dvpnk/kardboard/internal/people"
 	"github.com/dvpnk/kardboard/internal/registry"
@@ -344,6 +345,7 @@ func info(b *board.Board) boardInfo {
 // listed picks the cards of a board to list: of one column or all, with
 // mine only those assigned to me, and with a state only those in it.
 func listed(b *board.Board, columns []board.Column, me, state string) []*board.Card {
+	ordered(b, columns)
 	cards := []*board.Card{}
 	for _, col := range columns {
 		for _, c := range b.Cards {
@@ -353,6 +355,30 @@ func listed(b *board.Board, columns []board.Column, me, state string) []*board.C
 		}
 	}
 	return cards
+}
+
+// ordered puts the cards of columns with done in the order they came, the
+// last on top, as the page does. That takes the history, so it is read
+// only when such a column has more than one card.
+func ordered(b *board.Board, columns []board.Column) {
+	need := false
+	for _, col := range columns {
+		n := 0
+		for _, c := range b.Cards {
+			if c.Column == col.ID {
+				n++
+			}
+		}
+		need = need || (col.Done && n > 1)
+	}
+	if !need {
+		return
+	}
+	ids := make([]string, len(b.Config.Columns))
+	for i, c := range b.Config.Columns {
+		ids[i] = c.ID
+	}
+	b.Sort(gitlog.Arrived(gitlog.Arrivals(context.Background(), b.Root, ids), b.Cards))
 }
 
 func (a *app) listCmd() *cobra.Command {
@@ -639,11 +665,33 @@ func (a *app) change(b *board.Board, id string, ch board.Change) error {
 	if res.Text {
 		parts = append(parts, "text changed")
 	}
+	if res.Ranked {
+		parts = append(parts, placed(ch.Place))
+	}
+	if n := len(res.Others); n > 0 {
+		parts = append(parts, fmt.Sprintf("%d more %s ranked for it", n, map[bool]string{true: "card", false: "cards"}[n == 1]))
+	}
 	if len(parts) == 0 {
 		parts = []string{"nothing to change"}
 	}
 	fmt.Fprintf(a.out, "%s: %s%s\n", res.ID, strings.Join(parts, ", "), gitNote(res.Outcome))
 	return err
+}
+
+// placed says where a card was put.
+func placed(p *board.Place) string {
+	switch {
+	case p == nil:
+		return "placed"
+	case p.Before != "":
+		return "placed before " + p.Before
+	case p.After != "":
+		return "placed after " + p.After
+	case p.Top:
+		return "placed on top"
+	default:
+		return "placed at the bottom"
+	}
 }
 
 // gitNote says what Git did for an action, for boards that sync, and on
@@ -693,10 +741,27 @@ func (a *app) changeCmd(use, short string, nargs cobra.PositionalArgs, build fun
 }
 
 func (a *app) moveCmd() *cobra.Command {
-	return a.changeCmd("move <card> <column>", "Move a card to a column", cobra.ExactArgs(2),
+	var place board.Place
+	cmd := a.changeCmd("move <card> [column]", "Move a card to a column, or to a place in a column", cobra.RangeArgs(1, 2),
 		func(_ *board.Board, args []string) (board.Change, error) {
-			return board.Change{Column: args[1]}, nil
+			var ch board.Change
+			if len(args) == 2 {
+				ch.Column = args[1]
+			}
+			if place != (board.Place{}) {
+				p := place
+				ch.Place = &p
+			} else if ch.Column == "" {
+				return ch, errors.New("move needs a column, or a place with --before, --after, --top or --bottom")
+			}
+			return ch, nil
 		})
+	cmd.Flags().StringVar(&place.Before, "before", "", "put the card right above this `card`, in its column")
+	cmd.Flags().StringVar(&place.After, "after", "", "put the card right below this `card`, in its column")
+	cmd.Flags().BoolVar(&place.Top, "top", false, "put the card on top of the column")
+	cmd.Flags().BoolVar(&place.Bottom, "bottom", false, "put the card at the bottom of the column")
+	cmd.MarkFlagsMutuallyExclusive("before", "after", "top", "bottom")
+	return cmd
 }
 
 func (a *app) takeCmd() *cobra.Command {

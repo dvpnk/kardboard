@@ -26,7 +26,7 @@ import { render as markdown } from "./md.js";
 const SEGMENTS_UP_TO = 6;
 
 // Fields kard fills in itself or that are changed elsewhere.
-const NOT_HERE = ["created", "assignee"];
+const NOT_HERE = ["created", "assignee", "rank"];
 
 const editKey = (board, card) => board.key + "/" + card.id;
 

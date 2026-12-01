@@ -1373,3 +1373,90 @@ func TestWhoami(t *testing.T) {
 		t.Errorf("--mine: code %d\n%s", code, out)
 	}
 }
+
+// listed returns the ids kard list --json gives for a column, in order.
+func listedIDs(t *testing.T, root, column string) string {
+	t.Helper()
+	code, out, errOut := kard(t, "list", column, "--json", "-C", root)
+	if code != ExitOK {
+		t.Fatalf("kard list %s: %d %s", column, code, errOut)
+	}
+	var res struct{ Cards []struct{ ID string } }
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, c := range res.Cards {
+		ids = append(ids, c.ID)
+	}
+	return strings.Join(ids, " ")
+}
+
+func TestMoveToAPlace(t *testing.T) {
+	asUser(t, "arnold")
+	root := syncRepo(t, "commit")
+	last := func() string { return gitIn(t, root, "log", "-1", "--format=%s") }
+
+	steps := []struct {
+		args    []string
+		out     string
+		subject string
+		order   string // of the backlog afterwards
+	}{
+		{[]string{"move", "print-templates", "--top"}, "print-templates: placed on top", "rank print-templates: backlog", "print-templates export-as-pdf"},
+		{[]string{"move", "export-as-pdf", "--before", "print-templates"}, "export-as-pdf: placed before print-templates", "rank export-as-pdf: backlog", "export-as-pdf print-templates"},
+		// --after names the column; a card that lacks a required field needs --force
+		{[]string{"move", "offline-mode", "--after", "export-as-pdf", "--force"}, "offline-mode: planning -> backlog, placed after export-as-pdf", "move offline-mode: planning -> backlog", "export-as-pdf offline-mode print-templates"},
+		// already there: nothing happens
+		{[]string{"move", "export-as-pdf", "--top"}, "export-as-pdf: nothing to change", "move offline-mode: planning -> backlog", "export-as-pdf offline-mode print-templates"},
+		// leaving without a place drops the rank; sly's card is placed
+		// without --force above, but moving it is changing it
+		{[]string{"move", "export-as-pdf", "planning", "--force"}, "export-as-pdf: backlog -> planning", "move export-as-pdf: backlog -> planning", "offline-mode print-templates"},
+	}
+	for _, s := range steps {
+		code, out, errOut := kard(t, append(s.args, "-C", root)...)
+		if code != ExitOK || !strings.HasPrefix(out, s.out) {
+			t.Fatalf("kard %v: %d %q %s", s.args, code, out, errOut)
+		}
+		if got := last(); got != s.subject {
+			t.Errorf("kard %v: commit %q, want %q", s.args, got, s.subject)
+		}
+		if got := listedIDs(t, root, "backlog"); got != s.order {
+			t.Errorf("kard %v: backlog %q, want %q", s.args, got, s.order)
+		}
+	}
+	if strings.Contains(readFile(t, root, "planning/export-as-pdf.md"), "rank:") {
+		t.Error("export-as-pdf kept its rank in planning")
+	}
+
+	for _, args := range [][]string{
+		{"move", "print-templates"},
+		{"move", "print-templates", "--top", "--bottom"},
+		{"move", "set-up-project", "--top"},
+	} {
+		if code, _, _ := kard(t, append(args, "-C", root)...); code == ExitOK {
+			t.Errorf("kard %v succeeded", args)
+		}
+	}
+}
+
+func TestDoneIsListedLastFinishedFirst(t *testing.T) {
+	asUser(t, "arnold")
+	root := syncRepo(t, "commit")
+	// set-up-project is done already; print-templates comes first, then
+	// set-up-project comes again, later.
+	t.Setenv("GIT_COMMITTER_DATE", "2030-01-01T10:00:00Z")
+	if code, _, errOut := kard(t, "done", "print-templates", "--force", "-C", root); code != ExitOK {
+		t.Fatal(errOut)
+	}
+	if code, _, errOut := kard(t, "move", "set-up-project", "planning", "-C", root); code != ExitOK {
+		t.Fatal(errOut)
+	}
+	t.Setenv("GIT_COMMITTER_DATE", "2030-01-02T10:00:00Z")
+	if code, _, errOut := kard(t, "done", "set-up-project", "-C", root); code != ExitOK {
+		t.Fatal(errOut)
+	}
+	if got := listedIDs(t, root, "done"); got != "set-up-project print-templates" {
+		t.Errorf("done = %q", got)
+	}
+}
