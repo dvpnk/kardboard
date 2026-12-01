@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -1100,5 +1101,43 @@ func TestStateCarriesLevelsAndArrival(t *testing.T) {
 		if c.ID == "offline-mode" && (c.Column != "backlog" || c.Since != "") {
 			t.Errorf("moved without a commit: %+v", c)
 		}
+	}
+}
+
+// The page's files keep their types whatever the system says: on Windows
+// Go asks the registry, where another program may have registered .mjs
+// or .js as text/plain, and the browser then refuses the scripts.
+func TestPageTypesDoNotDependOnTheSystem(t *testing.T) {
+	settings(t, "")
+	for _, ext := range []string{".js", ".mjs", ".css"} {
+		was := mime.TypeByExtension(ext)
+		if err := mime.AddExtensionType(ext, "text/plain"); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = mime.AddExtensionType(ext, was) })
+	}
+	s := New("")
+	for target, want := range map[string]string{
+		"/":                  "text/html; charset=utf-8",
+		"/app.js":            "text/javascript; charset=utf-8",
+		"/vendor/preact.mjs": "text/javascript; charset=utf-8",
+		"/app.css":           "text/css; charset=utf-8",
+	} {
+		if got := get(t, s, target).Header().Get("Content-Type"); got != want {
+			t.Errorf("%s: type %q, want %q", target, got, want)
+		}
+	}
+
+	// Every file of the page has its type here, also one added later.
+	err := fs.WalkDir(webFS, "web", func(name string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			if _, ok := pageTypes[path.Ext(name)]; !ok {
+				t.Errorf("%s: no type in pageTypes", name)
+			}
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -413,8 +414,41 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/attach", s.handleAttach)
 	mux.HandleFunc("POST /api/sync", s.handleSync)
 	mux.HandleFunc("POST /api/fetch", s.handleFetch)
-	mux.Handle("GET /", http.FileServerFS(web))
+	mux.Handle("GET /", typed(http.FileServerFS(web)))
 	return guard(mux)
+}
+
+// pageTypes are the content types of the page's own files. Go's file
+// server would ask the system for them, and on Windows that is the
+// registry: if another program has registered .mjs or .js as text/plain
+// there, the browser refuses the scripts, since the page says nosniff,
+// and the page stays empty. So kard names them itself. The registry is
+// neither read for them nor changed.
+var pageTypes = map[string]string{
+	".html":  "text/html; charset=utf-8",
+	".js":    "text/javascript; charset=utf-8",
+	".mjs":   "text/javascript; charset=utf-8",
+	".css":   "text/css; charset=utf-8",
+	".svg":   "image/svg+xml",
+	".png":   "image/png",
+	".woff2": "font/woff2",
+	".md":    "text/plain; charset=utf-8",
+	".txt":   "text/plain; charset=utf-8",
+}
+
+// typed gives every file of the page its type from pageTypes before h
+// serves it. "/" is index.html.
+func typed(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := r.URL.Path
+		if strings.HasSuffix(name, "/") {
+			name += "index.html"
+		}
+		if t, ok := pageTypes[path.Ext(name)]; ok {
+			w.Header().Set("Content-Type", t)
+		}
+		h.ServeHTTP(w, r)
+	})
 }
 
 // ActionHeader must be present on every changing request, see guard.
