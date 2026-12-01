@@ -34,3 +34,19 @@ func TestIsPseudo(t *testing.T) {
 		}
 	}
 }
+
+func TestVersionShort(t *testing.T) {
+	for _, c := range []struct {
+		v    versionInfo
+		want string
+	}{
+		{versionInfo{Version: "v0.10.0", Commit: "2e32608abcdef"}, "v0.10.0"},
+		{versionInfo{Version: "devel", Commit: "2e32608abcdef"}, "devel 2e32608"},
+		{versionInfo{Version: "devel", Commit: "2e32608abcdef", Modified: true}, "devel 2e32608+"},
+		{versionInfo{Version: "devel"}, "devel"},
+	} {
+		if got := c.v.Short(); got != c.want {
+			t.Errorf("%+v.Short() = %q, want %q", c.v, got, c.want)
+		}
+	}
+}

@@ -416,12 +416,14 @@ func (a *app) uiCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "ui",
 		Short: "Show all known boards in the browser",
-		Long:  "Start a web server on this machine only and show all known boards in the browser. The page follows changes on disk. Cards can be moved, taken and assigned there; each of these is the same action as the command of that name.",
+		Long:  "Start a web server on this machine only and show all known boards in the browser. The page follows changes on disk. Cards can be created, moved, taken and assigned there; each of these is the same action as the command of that name.",
 		Args:  cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
-			return server.New(a.here()).Run(ctx, port, func(url string) {
+			srv := server.New(a.here())
+			srv.Version = buildVersion().Short()
+			return srv.Run(ctx, port, func(url string) {
 				fmt.Fprintf(a.out, "kardboard is at %s  (Ctrl+C stops it)\n", url)
 				if !noOpen {
 					if err := openBrowser(url); err != nil {

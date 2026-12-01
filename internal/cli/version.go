@@ -69,6 +69,22 @@ func isPseudo(v string) bool {
 	return len(stamp) == 14 && strings.Trim(stamp, "0123456789") == ""
 }
 
+// Short is the version alone, as the page of kard ui shows it: the tag,
+// or for a build from a commit "devel" with the commit.
+func (v versionInfo) Short() string {
+	if v.Version != "devel" || v.Commit == "" {
+		return v.Version
+	}
+	short := v.Commit
+	if len(short) > 7 {
+		short = short[:7]
+	}
+	if v.Modified {
+		short += "+"
+	}
+	return "devel " + short
+}
+
 // String is the one line kard version prints.
 func (v versionInfo) String() string {
 	var b strings.Builder

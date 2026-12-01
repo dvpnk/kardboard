@@ -85,8 +85,9 @@ func get(t *testing.T, s *Server, target string) *httptest.ResponseRecorder {
 }
 
 type state struct {
-	Hidden []string
-	Boards []struct {
+	Version string
+	Hidden  []string
+	Boards  []struct {
 		Key, ID, Name, Root, Source, Error, Sync string
 		User                                     *struct{ Name, Source string }
 		UserError                                string
@@ -135,8 +136,13 @@ func getState(t *testing.T, s *Server, query string) state {
 func TestStateOfOneBoard(t *testing.T) {
 	settings(t, "user: sly\nhidden: [atlas]\n")
 	root := copyOfExample(t)
-	st := getState(t, New(root), "")
+	s := New(root)
+	s.Version = "v1.2.3"
+	st := getState(t, s, "")
 
+	if st.Version != "v1.2.3" {
+		t.Errorf("version %q", st.Version)
+	}
 	if len(st.Hidden) != 1 || st.Hidden[0] != "atlas" {
 		t.Errorf("hidden %v", st.Hidden)
 	}

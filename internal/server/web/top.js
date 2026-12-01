@@ -283,5 +283,6 @@ function SettingsMenu() {
     <p class="menu-hint settings-status"><span class=${cls("settings-live", state.live && "is-on")}></span><span>${code(state.live ? t.liveOn : t.liveOff)}</span></p>
     ${you.map((y) => html`<p key=${y.key} class="menu-hint menu-you">
       <span>${y.line}</span><span class="menu-source" title=${y.where || undefined}>${code(y.source)}</span></p>`)}
-    ${fromAccount && html`<p class="menu-hint">${code(t.fromAccount)}</p>`}`} />`;
+    ${fromAccount && html`<p class="menu-hint">${code(t.fromAccount)}</p>`}
+    ${state.data?.version && html`<p class="menu-hint menu-version">${"kardboard " + state.data.version}</p>`}`} />`;
 }

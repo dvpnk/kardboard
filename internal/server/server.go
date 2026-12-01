@@ -55,6 +55,9 @@ const (
 
 // Server serves the boards known on this machine.
 type Server struct {
+	// Version is the version of kard, as the page shows it.
+	Version string
+
 	// here is the board of the directory kard was started in, or "".
 	here string
 
@@ -151,6 +154,8 @@ func (s *Server) known(force bool) []registry.Entry {
 // ── JSON ────────────────────────────────────────────────────────────────────
 
 type stateJSON struct {
+	// Version is the version of kard that serves the page.
+	Version string `json:"version,omitempty"`
 	// Hidden lists the ids of boards the settings hide by default.
 	Hidden []string    `json:"hidden"`
 	Boards []boardJSON `json:"boards"`
@@ -467,7 +472,7 @@ func writeJSON(w http.ResponseWriter, v any) {
 }
 
 func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
-	state := stateJSON{Hidden: []string{}, Boards: []boardJSON{}}
+	state := stateJSON{Version: s.Version, Hidden: []string{}, Boards: []boardJSON{}}
 	if cfg, err := userconfig.Load(); err == nil && cfg.Hidden != nil {
 		state.Hidden = cfg.Hidden
 	}

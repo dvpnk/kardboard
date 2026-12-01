@@ -316,6 +316,8 @@ button { cursor: pointer; }
 .menu-hint { font-size: 12px; color: var(--dim); margin: 8px 6px 2px; }
 .menu-hint code { font: 11.5px var(--mono); }
 .menu-rule { border: 0; border-top: 1px solid var(--border); margin: 6px 2px; }
+/* The version closes the menu, quietly: one looks it up, not at it. */
+.menu-version { font: 11.5px var(--mono); color: var(--faint); }
 
 /* Entries of the menu behind the three dots. */
 .menu-item {
