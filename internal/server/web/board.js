@@ -2,11 +2,12 @@
 // from the ticked projects: a single one appears with its own columns,
 // several in three shared ones.
 
-import { html, cls, useState, useEffect } from "./preact.js";
+import { html, cls, useState, useEffect, useLayoutEffect, useRef } from "./preact.js";
 import { t, day, lasting, moment } from "./texts.js";
 import { state, refresh, visibleBoards, people, me, isMe, isAgent, levelOf, personOf, personName, isLate, matches, activeFilters, colourOf } from "./state.js";
 import { act, attach, openCard } from "./api.js";
 import { Icon, Dot, Who, code } from "./parts.js";
+import { startEditing } from "./fields.js";
 
 export function Main() {
   if (state.error) return html`<main class="shell-main"><div class="main-error">${state.error}</div></main>`;
@@ -43,7 +44,13 @@ function Lane({ board }) {
     };
     const tool = col.done && board.writable && all.length > 0 && html`<button type="button" class="col-tool"
       aria-label=${t.archiveAll} title=${t.archiveAll} onClick=${ask}><${Icon} name="archived" /></button>`;
-    return html`<${Column} key=${key} title=${col.title} count=${count} doing=${col.doing} tool=${tool}
+    // A new card starts in this column, like kard new -c. It opens at once
+    // in the panel, as a form, for its fields and text.
+    const create = board.writable && ((title, done) => act(board, "", "new", { title, column: col.id }, false, (answer) => {
+      done();
+      openCard(board, answer.card).then(() => { if (state.open?.detail) startEditing(board, state.open.detail); });
+    }));
+    return html`<${Column} key=${key} title=${col.title} count=${count} doing=${col.doing} tool=${tool} create=${create}
       cards=${shown.map((c) => html`<${Card} key=${c.id} card=${c} board=${board} done=${col.done} doing=${col.doing} />`)}
       target=${() => (state.drag?.board.key === board.key ? col : null)} />`;
   })}</div></section>`;
@@ -89,8 +96,9 @@ function endDrag() {
 
 // Column draws one column. target returns the board column that a card
 // dropped here goes to, for the card being dragged right now.
-function Column({ title, count, cards, target, doing = false, tool = null }) {
+function Column({ title, count, cards, target, doing = false, tool = null, create = null }) {
   const [over, setOver] = useState(false);
+  const [adding, setAdding] = useState(false);
   useEffect(() => { if (!state.drag) setOver(false); }, [state.drag]);
 
   const dragOver = (e) => {
@@ -111,12 +119,48 @@ function Column({ title, count, cards, target, doing = false, tool = null }) {
 
   return html`<div class=${cls("col", doing && "is-doing", over && state.drag && "is-drop")}
     onDragOver=${dragOver} onDragLeave=${dragLeave} onDrop=${drop}>
-    <div class="col-head"><span>${title}</span>${tool}<span>${count}</span></div>
+    <div class="col-head"><span>${title}</span>
+      ${create && html`<button type="button" class=${cls("col-tool", adding && "is-open")} aria-label=${t.newIn(title)} title=${t.newIn(title)}
+        aria-expanded=${String(adding)} onClick=${() => setAdding(!adding)}><${Icon} name="added" /></button>`}
+      ${tool}<span>${count}</span></div>
     <div class="col-body">
-      ${cards.length === 0 && html`<p class="col-none">${state.filter || activeFilters() > 0 ? t.noMatch : t.none}</p>`}
+      ${adding && html`<${NewCard} column=${title} create=${create} close=${() => setAdding(false)} />`}
+      ${cards.length === 0 && !adding && html`<p class="col-none">${state.filter || activeFilters() > 0 ? t.noMatch : t.none}</p>`}
       ${cards}
     </div>
   </div>`;
+}
+
+// NewCard asks for the title of a new card at the top of its column. Enter
+// creates it, Escape or leaving it empty puts the field away. If a rule of
+// the board refuses, the title stays, and the notice offers to do it anyway.
+function NewCard({ column, create, close }) {
+  const [title, setTitle] = useState("");
+  const [busy, setBusy] = useState(false);
+  const input = useRef(null);
+  // Focus as soon as the field is there, not a frame later: what is typed
+  // right after the click belongs in it, and Enter must not reach the +.
+  useLayoutEffect(() => { input.current?.focus(); }, []);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!title.trim() || busy) return;
+    setBusy(true);
+    await create(title.trim(), close);
+    setBusy(false);
+    input.current?.focus();
+  };
+  const keyDown = (e) => {
+    if (e.key !== "Escape") return;
+    e.stopPropagation(); // the page would close the panel too
+    close();
+  };
+  return html`<form class="newcard" onSubmit=${submit}>
+    <input ref=${input} class="newcard-input" type="text" autocomplete="off" aria-label=${t.newIn(column)}
+      placeholder=${t.newTitle} value=${title} readOnly=${busy}
+      onInput=${(e) => setTitle(e.target.value)} onKeyDown=${keyDown}
+      onBlur=${() => { if (!title.trim() && !busy) close(); }} />
+  </form>`;
 }
 
 // How many names a card shows before it sums up the rest as "+2".

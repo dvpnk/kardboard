@@ -64,6 +64,7 @@ const TEXTS = {
     archiveEmpty: "The archive is empty. Archive on a finished card, or `kard archive`, moves cards here.",
     archivedOn: (month) => `Archived in ${month}. The card is off the board and cannot be changed; Restore brings it back with its activity and files.`,
     restore: "Restore", restoreTo: "Restore to",
+    newIn: (column) => `New card in ${column}`, newTitle: "Title of the new card …",
     hArchived: (col) => `archived from ${col}`, hRestored: (col) => `restored to ${col}`,
   },
   de: {
@@ -128,6 +129,7 @@ const TEXTS = {
     archiveEmpty: "Das Archiv ist leer. Archivieren an einer erledigten Karte, oder `kard archive`, bringt Karten hierher.",
     archivedOn: (month) => `Archiviert im ${month}. Die Karte ist nicht mehr auf dem Board und lässt sich nicht ändern; Wiederherstellen holt sie mit Aktivität und Dateien zurück.`,
     restore: "Wiederherstellen", restoreTo: "Wiederherstellen nach",
+    newIn: (column) => `Neue Karte in ${column}`, newTitle: "Titel der neuen Karte …",
     hArchived: (col) => `archiviert aus ${col}`, hRestored: (col) => `wiederhergestellt nach ${col}`,
   },
 };

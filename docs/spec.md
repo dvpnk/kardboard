@@ -864,7 +864,9 @@ If you are in a board, it is included, even if it is not registered.
   port 4712, and only answers requests that name `localhost` as their target.
 - **Changing as in the CLI.** Cards can be dragged to another column, and the
   card view offers Take, Finish, Move, assigning people and changing title,
-  fields and text. Each of these actions is exactly the command of the same
+  fields and text. When one board is shown, the + in a column's heading
+  creates a card there from a title, like `kard new -c`, and opens it in edit
+  mode. Each of these actions is exactly the command of the same
   name, with the same rules. If a rule refuses, the page shows the reason and
   offers to do it anyway. That corresponds to `--force`.
 - **Editing in one step.** You change title, fields and text in an edit mode,

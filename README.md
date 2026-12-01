@@ -11,8 +11,8 @@ one by one or together.
 
 **Status:** early draft. The format is a draft. The `kard` command can create,
 read and check boards, create, move and assign cards, and show every board on
-the machine in the browser. There, cards can also be dragged, taken and
-assigned. With `sync: commit` or `sync: push` in `board.yaml`, `kard` turns
+the machine in the browser. There, cards can also be created, dragged, taken
+and assigned. With `sync: commit` or `sync: push` in `board.yaml`, `kard` turns
 every change into a commit and syncs the board with its remote. People
 comment and ask on a card, attach screenshots to it, and move what is
 finished into an archive. Coding agents work the cards assigned to them

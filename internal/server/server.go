@@ -633,19 +633,23 @@ func (s *Server) handleArchive(w http.ResponseWriter, r *http.Request) {
 type actionRequest struct {
 	Board string `json:"board"`
 	Card  string `json:"card"`
-	// Action is move, take, done, assign, unassign, set, comment, ask,
-	// detach, archive or restore.
+	// Action is new, move, take, done, assign, unassign, set, comment,
+	// ask, detach, archive or restore.
 	Action string `json:"action"`
+	// Title is the title of a card made with new. Card is then the file
+	// name, empty to derive it from the title, like --id.
+	Title string `json:"title"`
 	// Cards are more cards for archive. Without Card and Cards, archive
 	// takes every finished card, like kard archive.
 	Cards []string `json:"cards"`
-	// Column is the target of move, and of restore if set.
+	// Column is the target of move, the column of new and of restore if
+	// set; for new, empty means the first column.
 	Column string `json:"column"`
 	// People are the names for assign and unassign.
 	People []string `json:"people"`
 	// Add makes take and assign keep the people already on the card.
 	Add bool `json:"add"`
-	// Set holds "field=value" for set.
+	// Set holds "field=value" for set and new.
 	Set []string `json:"set"`
 	// Text is a new title and text for set, Base the card's sum when it
 	// was read: if the file changed since, nothing is saved.
@@ -722,6 +726,20 @@ func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
 	user := me.Name
 
 	switch req.Action {
+	case "new":
+		set, err := people.ResolveSet(b.Config, req.Set, s.knownPeople(ctx, b))
+		if err != nil {
+			fail(w, http.StatusBadRequest, err, false)
+			return
+		}
+		opt := board.NewOptions{ID: req.Card, Column: req.Column, Set: set, Today: time.Now().Format("2006-01-02"), Force: req.Force}
+		c, done, err := gitsync.New(ctx, b, req.Title, opt)
+		if c != nil {
+			s.answer(w, newResult{Card: c, Outcome: done, Warning: warning(err)})
+			return
+		}
+		s.refuse(w, err, userErr)
+		return
 	case "comment", "ask":
 		if userErr != nil {
 			fail(w, http.StatusBadRequest, fmt.Errorf("kard must know who writes: %w", userErr), false)
@@ -880,6 +898,13 @@ func (s *Server) refuse(w http.ResponseWriter, err, userErr error) {
 type actionResult struct {
 	*gitsync.Result
 	// Warning is set if the change is committed but could not be pushed.
+	Warning string `json:"warning,omitempty"`
+}
+
+// newResult is the answer to a card that was made, as by kard new.
+type newResult struct {
+	Card *board.Card `json:"card"`
+	gitsync.Outcome
 	Warning string `json:"warning,omitempty"`
 }
 

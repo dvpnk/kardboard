@@ -510,6 +510,15 @@ func TestActions(t *testing.T) {
 		{`{"board":"demo","card":"offline-mode","action":"set","text":{"title":"Offline mode","body":"Neu."}}`, 200, `"text":true`, ""},
 		{`{"board":"demo","card":"offline-mode","action":"move","column":"backlog"}`, 200, `"to":"backlog"`, "backlog/offline-mode.md"},
 
+		// new is kard new: the first column without one, a required field refused and forced
+		{`{"board":"demo","action":"new","title":"Dark mode"}`, 200, `"path":"planning/dark-mode.md"`, "planning/dark-mode.md"},
+		{`{"board":"demo","action":"new","title":"Dark mode"}`, 400, "already exists", ""},
+		{`{"board":"demo","action":"new","title":"Print preview","column":"backlog"}`, 409, `"refused":true`, ""},
+		{`{"board":"demo","action":"new","title":"Print preview","column":"backlog","set":["size=S"]}`, 200, `"size":"S"`, "backlog/print-preview.md"},
+		{`{"board":"demo","card":"pdf-fonts","action":"new","title":"Fonts in PDF","column":"backlog","force":true}`, 200, `"id":"pdf-fonts"`, "backlog/pdf-fonts.md"},
+		{`{"board":"demo","card":"pdf-fonts","action":"set","set":["size=M"]}`, 200, `"size":"M"`, ""},
+		{`{"board":"demo","action":"new","title":"  "}`, 400, "title must be one line", ""},
+
 		{`{"board":"demo","card":"offline-mode","action":"move"}`, 400, "move needs a column", ""},
 		{`{"board":"demo","card":"offline-mode","action":"move","column":"nope"}`, 400, "no column", ""},
 		{`{"board":"demo","card":"offline-mode","action":"set","set":["size=XXL"]}`, 400, "size: must be one of", ""},
