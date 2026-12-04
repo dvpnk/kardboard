@@ -170,7 +170,7 @@ func TestSetProjectOutsideARepository(t *testing.T) {
 func TestKnownFromHistoryCardsAndMailmap(t *testing.T) {
 	dir := clean(t)
 	b := repo(t, dir)
-	write(t, filepath.Join(b, "board.yaml"), "kardboard: 1\nid: demo\ncolumns:\n  - id: todo\n")
+	write(t, filepath.Join(b, "board.yaml"), "kardboard: 1\nid: demo\nagents: [robo]\ncolumns:\n  - id: todo\n")
 	write(t, filepath.Join(b, "todo", "eins.md"), "---\nassignee: [sly, alt@privat.de]\n---\n\n# Eins\n")
 	run(t, dir, "add", "-A")
 	run(t, dir, "-c", "user.name=Angélique Lambert", "-c", "user.email=angelique@firma.de", "commit", "-q", "-m", "eins")
@@ -189,7 +189,7 @@ func TestKnownFromHistoryCardsAndMailmap(t *testing.T) {
 	for _, p := range known {
 		got = append(got, p.ID+"="+p.Name)
 	}
-	if want := "angelique@firma.de=Angélique Lambert anna@firma.de=Anna Lang sly="; strings.Join(got, " ") != want {
+	if want := "angelique@firma.de=Angélique Lambert anna@firma.de=Anna Lang robo= sly="; strings.Join(got, " ") != want {
 		t.Errorf("known = %v, want %s", got, want)
 	}
 	if !bd.SamePerson("alt@privat.de", "Angelique@Firma.de") {

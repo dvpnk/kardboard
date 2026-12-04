@@ -1084,6 +1084,7 @@ Existing cards with short names stay valid and are not rewritten.
 A board already knows its people, without a list in `board.yaml`:
 
 - the authors of the commits that touched the board, with name and address
+- the agents listed under `agents` in `board.yaml`
 - the people already named in the cards
 
 Git merges these people via the repository's `.mailmap`. kardboard uses the
@@ -1114,7 +1115,9 @@ like this:
 - **Name and address on hover.** Only that tells apart two people with the
   same letters; the monogram is not meant to do more.
 - **Assigning from a list** of the board's known people, with the same search
-  as in the CLI.
+  as in the CLI. "+" opens a field and, below it, the known people who are
+  not on the card yet; typing narrows the list, a click assigns. Enter or the
+  check mark next to the field takes what was typed, also a new person.
 - **Who you are applies per board.** "Only mine" means, in each ticked board,
   the name that kardboard determines for that board. If the name there comes
   only from the account name, the menu says so.

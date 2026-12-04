@@ -290,8 +290,8 @@ type Person struct {
 }
 
 // Known returns the people of a board: the authors of the commits that
-// touched it, as Git names them after the .mailmap, and everyone on its
-// cards or in the values of its person fields. Two addresses the .mailmap
+// touched it, as Git names them after the .mailmap, its agents, and
+// everyone on its cards or in the values of its person fields. Two addresses the .mailmap
 // joins are one person, under the address it prefers.
 func Known(ctx context.Context, b *board.Board) []Person {
 	return With(b, Authors(ctx, b.Root))
@@ -314,8 +314,9 @@ func Authors(ctx context.Context, dir string) []Person {
 	return out
 }
 
-// With returns authors together with the people on the board's cards and
-// in the values of its person fields, each once, sorted.
+// With returns authors together with the agents of board.yaml, the people
+// on the board's cards and in the values of its person fields, each once,
+// sorted.
 func With(b *board.Board, authors []Person) []Person {
 	var out []Person
 	add := func(id, name string) {
@@ -336,6 +337,9 @@ func With(b *board.Board, authors []Person) []Person {
 		add(p.ID, p.Name)
 	}
 	if b.Config != nil {
+		for _, a := range b.Config.Agents {
+			add(a, "")
+		}
 		for _, f := range b.Config.AllFields() {
 			if f.Type != board.TypePerson {
 				continue

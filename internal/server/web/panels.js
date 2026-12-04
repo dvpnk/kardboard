@@ -401,28 +401,32 @@ function People({ board, card }) {
   // The field for a new person shows only after a click on "+", or when
   // "Hand over …" in the card menu opened the card.
   const [adding, setAdding] = useState(false);
+  const [typed, setTyped] = useState("");
   useEffect(() => {
     if (state.focusPerson) { state.focusPerson = false; setAdding(true); }
   });
   useEffect(() => { if (adding) person.current?.focus(); }, [adding]);
-  // The browser offers the people the board knows while one types; kard
-  // also takes the beginning of a name or an address, like the command.
-  const list = "people-" + state.data.boards.indexOf(board);
   const on = people(card);
-  const offered = board.people.filter((p) => !on.some((id) => id === p.id));
+  // Below the field stand the people the board knows who are not on the
+  // card yet, as many as fit what is typed after the last comma: one click
+  // takes one. kard also takes the beginning of a name or an address, and
+  // a new person, from the field itself: Enter or the check mark.
+  const parts = typed.split(",");
+  const before = parts.slice(0, -1).map((n) => n.trim()).filter(Boolean);
+  const offered = board.people.filter((p) => !on.includes(p.id) && !before.includes(p.id) && fits(p, parts[parts.length - 1]));
 
-  const add = async (e) => {
-    e.preventDefault();
-    const input = person.current;
-    const names = input.value.split(",").map((n) => n.trim()).filter(Boolean);
+  const assign = async (names) => {
     if (!names.length) return;
     await act(board, card.id, "assign", { people: names, add: true });
-    input.value = "";
+    setTyped("");
     setAdding(false);
   };
-  // Leaving the empty field, or Escape in it, puts the "+" back.
-  const leave = (e) => { if (!e.target.value.trim()) setAdding(false); };
-  const keyDown = (e) => { if (e.key === "Escape") { e.stopPropagation(); e.target.value = ""; setAdding(false); } };
+  const add = (e) => { e.preventDefault(); assign(typed.split(",").map((n) => n.trim()).filter(Boolean)); };
+  // Leaving the empty field, or Escape in it, puts the "+" back. A click
+  // on a name keeps the cursor in the field (see onMouseDown), so the
+  // names do not go away under the pointer.
+  const leave = (e) => { if (!e.target.value.trim() && !e.currentTarget.form?.contains(e.relatedTarget)) setAdding(false); };
+  const keyDown = (e) => { if (e.key === "Escape") { e.stopPropagation(); setTyped(""); setAdding(false); } };
 
   return html`<form class="act-people" onSubmit=${add}>
     ${on.map((id) => {
@@ -432,9 +436,24 @@ function People({ board, card }) {
         onClick=${() => act(board, card.id, "unassign", { people: [id] })}>×</button></span>`;
     })}
     ${adding
-      ? html`<input ref=${person} class="act-input" name="person" type="text" placeholder=${t.addPerson} aria-label=${t.addPerson}
-          list=${list} autocomplete="off" onBlur=${leave} onKeyDown=${keyDown} />
-        <datalist id=${list}>${offered.map((p) => html`<option key=${p.id} value=${p.id} label=${p.name || undefined}></option>`)}</datalist>`
+      ? html`<span class="act-new"><input ref=${person} class="act-input" name="person" type="text" placeholder=${t.addPerson} aria-label=${t.addPerson}
+          value=${typed} autocomplete="off" onInput=${(e) => setTyped(e.target.value)} onBlur=${leave} onKeyDown=${keyDown} /><button
+          type="submit" class="act-button act-ok" disabled=${!typed.trim()} aria-label=${t.assignTyped} title=${t.assignTyped}><${Icon} name="ok" /></button></span>
+        ${offered.length > 0 && html`<span class="act-offer" role="group" aria-label=${t.knownPeople}>${offered.map((p) => html`<button
+          key=${p.id} type="button" class="act-person act-pick-person" title=${t.assignPerson(personName(p))}
+          onMouseDown=${(e) => e.preventDefault()} onClick=${() => assign([...before, p.id])}><${Who} person=${p} mine=${isMe(board, p.id)} agent=${isAgent(board, p.id)} named /></button>`)}</span>`}`
       : html`<button type="button" class="act-button act-add" aria-label=${t.addPerson} title=${t.addPerson} onClick=${() => setAdding(true)}>+</button>`}
   </form>`;
 }
+
+// fits says whether a person fits what was typed: the beginning of the
+// short name or address, of the name in Git, or of a word of it, ignoring
+// case and accents, as kard looks for a person on the command line.
+function fits(person, typed) {
+  const key = fold(typed);
+  if (!key) return true;
+  if (fold(person.id).startsWith(key)) return true;
+  const name = fold(person.name || "");
+  return name.startsWith(key) || name.split(/[\s.-]+/).some((w) => w.startsWith(key));
+}
+const fold = (s) => s.trim().toLowerCase().replace(/ß/g, "ss").normalize("NFD").replace(/\p{M}/gu, "");

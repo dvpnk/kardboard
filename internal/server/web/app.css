@@ -839,6 +839,14 @@ button { cursor: pointer; }
 .act-people { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
 .act-people .act-person, .act-people .act-add, .act-people .act-input { height: 24px; font-size: 12px; }
 .act-people .act-add { width: 24px; }
+/* The field for one more person, with its check mark, and below it the
+   people of the board as chips one clicks. */
+.act-new { display: inline-flex; flex: 1 1 160px; min-width: 0; gap: 4px; }
+.act-people .act-ok { width: 24px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.act-ok:disabled { color: var(--faint); cursor: default; }
+.act-ok:disabled:hover { background: var(--surface); }
+.act-offer { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.act-pick-person { height: 24px; font-size: 12px; padding: 0 8px 0 2px; border-color: transparent; cursor: pointer; }
 .field-input { width: 100%; max-width: 280px; }
 .field-input::placeholder { color: var(--faint); }
 .field-date { padding: 0 8px; }
