@@ -181,13 +181,14 @@ the UI show the same order. For agents the topmost card of a column is the
 next one.
 
 - **Cards with `rank` come first**, the smallest number on top. Cards
-  without `rank` follow, by file name. A board in which nobody has ordered
-  anything is therefore ordered by file name, as before.
-- **A column with `done` is ordered by time instead:** the card that came
-  last is on top. When it came is what the commits say, as for the time a
-  card lies in its column. Cards for which the commits say nothing, on a
-  board outside Git for instance, follow by file name. `rank` does not count
-  there, and nobody places a card in such a column.
+  without `rank` follow, the one that came to the column last on top: a new
+  card, or one moved there, shows up right below the placed ones. When a
+  card came is what the commits say, as for the time a card lies in its
+  column; editing a card does not move it. Cards for which the commits say
+  nothing, on a board outside Git for instance, follow by file name.
+- **A column with `done` is ordered by time alone:** the card that came last
+  is on top. `rank` does not count there, and nobody places a card in such a
+  column.
 - **Placing changes as little as possible.** `kard move <card> --before
   <other>` gives the card a `rank` between the two neighbours; only this
   card changes. If there is no whole number left between them, the ranked

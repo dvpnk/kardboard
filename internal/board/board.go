@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Severity tells errors from warnings.
@@ -54,6 +55,8 @@ type Board struct {
 	files map[string][]File
 	// archived holds the cards in the archive, by id.
 	archived map[string]Archived
+	// arrived is when each card came to its column, as Sort got it.
+	arrived map[string]time.Time
 }
 
 // Load reads the board in root. It returns an error only if the directory

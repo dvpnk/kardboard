@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/dvpnk/kardboard/internal/board"
+	"github.com/dvpnk/kardboard/internal/gitlog"
 )
 
 // Sync modes of a board, as written in board.yaml.
@@ -300,6 +301,11 @@ func Messages(res *board.ChangeResult) []string {
 // A *PushError comes together with a result: the change happened and is
 // committed, it just did not reach the remote.
 func Change(ctx context.Context, b *board.Board, id string, ch board.Change) (*Result, error) {
+	// A place is found among the cards as the board shows them, and cards
+	// without a rank stand there in the order they came.
+	if ch.Place != nil && b.Config != nil {
+		b.Sort(gitlog.Arrived(gitlog.Arrivals(ctx, b.Root, columnIDs(b.Config)), b.Cards))
+	}
 	if b.Config == nil || b.Config.Sync == ModeNone {
 		res, err := b.Change(id, ch)
 		if err != nil {
@@ -383,6 +389,15 @@ func Check(ctx context.Context, b *board.Board, id string) error {
 		return clean(ctx, b.Root, c.ID, c.Path)
 	}
 	return nil
+}
+
+// columnIDs returns the ids of the board's columns, in their order.
+func columnIDs(cfg *board.Config) []string {
+	ids := make([]string, len(cfg.Columns))
+	for i, c := range cfg.Columns {
+		ids[i] = c.ID
+	}
+	return ids
 }
 
 // cleanColumns insists that no card of the column a place puts card c in

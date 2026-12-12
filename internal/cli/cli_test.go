@@ -1120,6 +1120,51 @@ func TestAllBoards(t *testing.T) {
 	}
 }
 
+func TestCardsWithoutRankShowTheNewestFirst(t *testing.T) {
+	asUser(t, "arnold")
+	root := syncRepo(t, "commit")
+	// Three cards, each a day later than the one before, and later than
+	// the cards of the example: by file name they would stand the other
+	// way round.
+	for i, title := range []string{"Aa", "Mm", "Zz"} {
+		t.Setenv("GIT_COMMITTER_DATE", fmt.Sprintf("2030-01-0%dT12:00:00Z", i+1))
+		if code, _, errOut := kard(t, "new", title, "-c", "planning", "-C", root); code != ExitOK {
+			t.Fatalf("new %s: %s", title, errOut)
+		}
+	}
+	list := func() string {
+		t.Helper()
+		code, out, errOut := kard(t, "list", "planning", "-C", root, "--json")
+		var res listResult
+		if code != ExitOK || json.Unmarshal([]byte(out), &res) != nil {
+			t.Fatalf("list: code %d, err %q", code, errOut)
+		}
+		var ids []string
+		for _, c := range res.Cards {
+			ids = append(ids, c.ID)
+		}
+		return strings.Join(ids, " ")
+	}
+	if got := list(); got != "zz mm aa offline-mode" {
+		t.Errorf("order = %q", got)
+	}
+
+	// Placing works from the same order: after mm, zz gets a rank, and so
+	// does mm above it; aa keeps none.
+	t.Setenv("GIT_COMMITTER_DATE", "2030-01-04T12:00:00Z")
+	if code, _, errOut := kard(t, "move", "zz", "--after", "mm", "-C", root); code != ExitOK {
+		t.Fatalf("move: %s", errOut)
+	}
+	if got := list(); got != "mm zz aa offline-mode" {
+		t.Errorf("order after placing = %q", got)
+	}
+	if !strings.Contains(readFile(t, root, "planning/mm.md"), "rank: 1024") ||
+		!strings.Contains(readFile(t, root, "planning/zz.md"), "rank: 2048") ||
+		strings.Contains(readFile(t, root, "planning/aa.md"), "rank:") {
+		t.Error("ranks are not as placed")
+	}
+}
+
 func TestLogCommand(t *testing.T) {
 	asUser(t, "arnold")
 	root := syncRepo(t, "commit")

@@ -39,27 +39,33 @@ func (c *Card) Rank() (float64, bool) {
 func fileOrder(x, y *Card) int { return strings.Compare(x.ID+".md", y.ID+".md") }
 
 // byRank compares cards in a column with a place for each: those with a
-// rank first, the smallest on top, then the others by file name.
-func byRank(x, y *Card) int {
-	rx, okx := x.Rank()
-	ry, oky := y.Rank()
-	switch {
-	case okx && oky && rx != ry:
-		if rx < ry {
-			return -1
+// rank first, the smallest on top, then the others in the order they came,
+// as byArrival.
+func byRank(arrived map[string]time.Time) func(x, y *Card) int {
+	unranked := byArrival(arrived)
+	return func(x, y *Card) int {
+		rx, okx := x.Rank()
+		ry, oky := y.Rank()
+		switch {
+		case okx && oky && rx != ry:
+			if rx < ry {
+				return -1
+			}
+			return 1
+		case okx != oky:
+			if okx {
+				return -1
+			}
+			return 1
+		case okx:
+			return fileOrder(x, y)
 		}
-		return 1
-	case okx != oky:
-		if okx {
-			return -1
-		}
-		return 1
+		return unranked(x, y)
 	}
-	return fileOrder(x, y)
 }
 
-// byArrival compares cards in a column with done: the one that came last on
-// top, then those for which nothing is known, by file name.
+// byArrival compares cards by when they came to their column: the one that
+// came last on top, then those for which nothing is known, by file name.
 func byArrival(arrived map[string]time.Time) func(x, y *Card) int {
 	return func(x, y *Card) int {
 		tx, okx := arrived[x.ID]
@@ -78,10 +84,12 @@ func byArrival(arrived map[string]time.Time) func(x, y *Card) int {
 }
 
 // Sort puts the cards in the order the board shows them: by column, and
-// within a column by rank, or in a column with done by when they came
-// there. arrived says that, by card id, as far as the commits know; nil
-// orders those columns by file name.
+// within a column by rank and then by when they came there, or in a column
+// with done by when they came alone. arrived says when, by card id, as far
+// as the commits know; nil orders by file name instead. Placing a card
+// later works from the same order.
 func (b *Board) Sort(arrived map[string]time.Time) {
+	b.arrived = arrived
 	if b.Config == nil {
 		return
 	}
@@ -91,14 +99,15 @@ func (b *Board) Sort(arrived map[string]time.Time) {
 		index[col.ID] = i
 		done[col.ID] = col.Done
 	}
+	inDone, inOther := byArrival(arrived), byRank(arrived)
 	slices.SortStableFunc(b.Cards, func(x, y *Card) int {
 		if x.Column != y.Column {
 			return index[x.Column] - index[y.Column]
 		}
 		if done[x.Column] {
-			return byArrival(arrived)(x, y)
+			return inDone(x, y)
 		}
-		return byRank(x, y)
+		return inOther(x, y)
 	})
 }
 
@@ -156,7 +165,7 @@ func (b *Board) placement(c *Card, col Column, p *Place) (ranking, error) {
 			list = append(list, other)
 		}
 	}
-	slices.SortStableFunc(list, byRank)
+	slices.SortStableFunc(list, byRank(b.arrived))
 
 	i := 0
 	switch {
@@ -184,7 +193,7 @@ func (b *Board) placement(c *Card, col Column, p *Place) (ranking, error) {
 	if c.Column == col.ID {
 		now := slices.Clone(list)
 		now = append(now, c)
-		slices.SortStableFunc(now, byRank)
+		slices.SortStableFunc(now, byRank(b.arrived))
 		if slices.Index(now, c) == i {
 			return ranking{same: true}, nil
 		}

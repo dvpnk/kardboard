@@ -36,6 +36,24 @@ func TestCardsAreSortedByRankThenFileName(t *testing.T) {
 	}
 }
 
+func TestCardsWithoutRankAreSortedByArrival(t *testing.T) {
+	b := load(t, map[string]string{
+		"planning/a.md": bare, "planning/b.md": bare, "planning/c.md": bare,
+		"planning/d.md": bare, "planning/r.md": ranked("1024"),
+	})
+	day := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	// r came last of all, but a rank stays on top.
+	b.Sort(map[string]time.Time{"b": day, "c": day.Add(time.Hour), "r": day.Add(2 * time.Hour)})
+	var ids []string
+	for _, c := range b.Cards {
+		ids = append(ids, c.ID)
+	}
+	// Then the last to come; unknown ones by file name.
+	if got := strings.Join(ids, " "); got != "r c b a d" {
+		t.Errorf("order = %q", got)
+	}
+}
+
 func TestDoneIsSortedByArrival(t *testing.T) {
 	b := load(t, map[string]string{"done/a.md": ranked("1"), "done/b.md": bare, "done/c.md": bare, "done/d.md": bare})
 	day := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)

@@ -357,19 +357,20 @@ func listed(b *board.Board, columns []board.Column, me, state string) []*board.C
 	return cards
 }
 
-// ordered puts the cards of columns with done in the order they came, the
-// last on top, as the page does. That takes the history, so it is read
-// only when such a column has more than one card.
+// ordered puts the cards of columns in the order the page shows them:
+// those without a rank, and all in a column with done, in the order they
+// came, the last on top. That takes the history, so it is read only when
+// a column has two cards whose order depends on it.
 func ordered(b *board.Board, columns []board.Column) {
 	need := false
 	for _, col := range columns {
 		n := 0
 		for _, c := range b.Cards {
-			if c.Column == col.ID {
+			if _, ok := c.Rank(); c.Column == col.ID && (col.Done || !ok) {
 				n++
 			}
 		}
-		need = need || (col.Done && n > 1)
+		need = need || n > 1
 	}
 	if !need {
 		return
