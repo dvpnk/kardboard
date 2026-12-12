@@ -38,7 +38,7 @@ const ICONS = {
   size: () => html`<rect x="3" y="8" width="18" height="8" rx="1"/><path d="M7 8v3M11 8v4M15 8v3"/>`,
   number: () => html`<path d="M9.5 4 7.5 20M16.5 4l-2 16M4.5 9h15.5M4 15h15.5"/>`,
   check: () => html`<rect x="4" y="4" width="16" height="16" rx="2"/><path d="m8.5 12 2.5 2.5 5-5"/>`,
-  // the field for one more person on a card: take what was typed
+  // the people menu of a card: this person is on the card
   ok: () => html`<path d="m5 12.5 4.5 4.5L19 7.5"/>`,
   text: () => html`<path d="M5 6h14M5 12h14M5 18h9"/>`,
   choice: () => html`<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/>`,

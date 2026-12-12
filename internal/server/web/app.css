@@ -791,6 +791,7 @@ button { cursor: pointer; }
 .detail-facts { display: flex; flex-wrap: wrap; gap: 6px 24px; font: 12px var(--mono); margin: 0 0 16px; }
 .detail-fact { position: relative; display: flex; align-items: center; gap: 8px; min-height: 26px; min-width: 0; max-width: 100%; }
 .detail-fact.is-people { flex-basis: 100%; }
+.detail-fact.is-people dd { flex: 1 1 auto; }
 .detail-fact dt { flex: none; display: flex; align-items: center; justify-content: center; width: 16px; color: var(--faint); cursor: default; }
 .detail-fact dt .ic { display: flex; margin-top: 0; }
 .detail-fact dd { margin: 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; overflow-wrap: anywhere; }
@@ -836,17 +837,28 @@ button { cursor: pointer; }
 .field-card:hover { background: var(--hover); }
 /* Who the card belongs to: the name chips and "+" a little lower than other
    controls, so the row does not stand out from the list. */
-.act-people { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
+.act-people { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .act-people .act-person, .act-people .act-add, .act-people .act-input { height: 24px; font-size: 12px; }
 .act-people .act-add { width: 24px; }
-/* The field for one more person, with its check mark, and below it the
-   people of the board as chips one clicks. */
-.act-new { display: inline-flex; flex: 1 1 160px; min-width: 0; gap: 4px; }
-.act-people .act-ok { width: 24px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
-.act-ok:disabled { color: var(--faint); cursor: default; }
-.act-ok:disabled:hover { background: var(--surface); }
-.act-offer { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 2px 4px; }
-.act-pick-person { height: 24px; font-size: 12px; padding: 0 8px 0 2px; border-color: transparent; cursor: pointer; }
+/* "+" opens the people of the board as a menu hanging below it: a search
+   on top, then one line per person, those on the card ticked. */
+.act-people { position: relative; flex: 1 1 100%; min-width: 0; }
+.act-add.is-open { background: var(--hover); color: var(--text); }
+.act-picker { top: calc(100% + 4px); width: 300px; min-width: 0; max-width: 100%; padding: 4px; overflow: hidden; display: flex; flex-direction: column; }
+.act-people .act-search { height: var(--control); font-size: 12px; width: 100%; flex: none; }
+.act-list { max-height: 260px; overflow-y: auto; margin: 4px 0 0; padding: 0; list-style: none; }
+.act-option {
+  display: flex; align-items: center; gap: 10px; padding: 7px 6px; cursor: pointer;
+  font: 12px/1.2 var(--mono); border-radius: var(--radius);
+}
+.act-option.is-active { background: var(--hover); }
+.act-tick { flex: none; width: 14px; display: inline-flex; color: var(--text); }
+.act-tick .ic { margin-top: 0; }
+.act-option .who { flex: none; max-width: 70%; }
+/* The address gives way first: the name is what one looks for. */
+.act-option-id { flex: 0 100 auto; min-width: 0; margin-left: auto; color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-option-new { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-empty { margin: 8px 6px 4px; font-size: 12px; color: var(--dim); }
 .field-input { width: 100%; max-width: 280px; }
 .field-input::placeholder { color: var(--faint); }
 .field-date { padding: 0 8px; }

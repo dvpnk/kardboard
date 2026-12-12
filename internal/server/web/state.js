@@ -33,7 +33,7 @@ export const state = {
   problems: false,      // whether the panel with what is wrong is open
   archive: null,        // { lists } while the archive panel is open, see loadArchive
   cardMenu: null,       // { board, card, top, right } of the card whose menu is open
-  focusPerson: false,   // put the cursor into the person field once the card panel is shown
+  focusPerson: false,   // open the people menu of the card once its panel is shown
   theme: stored("theme", "system"), // "system", "light" or "dark"
   syncing: null,        // key of the board that is being synced with its remote right now
   drag: null,           // { board, card } while a card is being dragged

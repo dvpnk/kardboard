@@ -1116,9 +1116,12 @@ like this:
 - **Name and address on hover.** Only that tells apart two people with the
   same letters; the monogram is not meant to do more.
 - **Assigning from a list** of the board's known people, with the same search
-  as in the CLI. "+" opens a field and, below it, the known people who are
-  not on the card yet; typing narrows the list, a click assigns. Enter or the
-  check mark next to the field takes what was typed, also a new person.
+  as in the CLI. "+" opens a menu below it: a search on top, then the known
+  people, those on the card first and ticked. A click, or the arrow keys and
+  Enter, puts a person on the card or takes them off, and the menu stays
+  open for the next. Typing searches from the start of the name, the
+  address or any word of them; when nobody fits, the menu offers what was
+  typed as a new person. "Hand over …" in a card's menu opens the same.
 - **Who you are applies per board.** "Only mine" means, in each ticked board,
   the name that kardboard determines for that board. If the name there comes
   only from the account name, the menu says so.

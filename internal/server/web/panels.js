@@ -393,67 +393,127 @@ function Actions({ board, card, column }) {
 }
 
 // People shows who the card belongs to, each with a button that takes the
-// person off, and "+" for one more: assign and unassign of the command
-// line, done at once. It is drawn anew for each card, so text typed for
-// one card does not stay for the next.
+// person off, and "+" that opens the people of the board: assign and
+// unassign of the command line, done at once. It is drawn anew for each
+// card, so a search typed for one card does not stay for the next.
 function People({ board, card }) {
-  const person = useRef(null);
-  // The field for a new person shows only after a click on "+", or when
-  // "Hand over …" in the card menu opened the card.
-  const [adding, setAdding] = useState(false);
-  const [typed, setTyped] = useState("");
-  useEffect(() => {
-    if (state.focusPerson) { state.focusPerson = false; setAdding(true); }
-  });
-  useEffect(() => { if (adding) person.current?.focus(); }, [adding]);
-  const on = people(card);
-  // Below the field stand the people the board knows who are not on the
-  // card yet, as many as fit what is typed after the last comma: one click
-  // takes one. kard also takes the beginning of a name or an address, and
-  // a new person, from the field itself: Enter or the check mark.
-  const parts = typed.split(",");
-  const before = parts.slice(0, -1).map((n) => n.trim()).filter(Boolean);
-  const offered = board.people.filter((p) => !on.includes(p.id) && !before.includes(p.id) && fits(p, parts[parts.length - 1]));
-
-  const assign = async (names) => {
-    if (!names.length) return;
-    await act(board, card.id, "assign", { people: names, add: true });
-    setTyped("");
-    setAdding(false);
+  const plus = useRef(null);
+  const [open, setOpen] = useState(false);
+  const [left, setLeft] = useState(0);
+  // "+" opens the list, and so does "Hand over …" in the card menu.
+  const show = () => {
+    const button = plus.current, row = button?.parentElement;
+    // Below "+", but never past the right edge of the row.
+    if (button && row) setLeft(Math.max(0, Math.min(button.offsetLeft, row.clientWidth - 300)));
+    setOpen(true);
   };
-  const add = (e) => { e.preventDefault(); assign(typed.split(",").map((n) => n.trim()).filter(Boolean)); };
-  // Leaving the empty field, or Escape in it, puts the "+" back. A click
-  // on a name keeps the cursor in the field (see onMouseDown), so the
-  // names do not go away under the pointer.
-  const leave = (e) => { if (!e.target.value.trim() && !e.currentTarget.form?.contains(e.relatedTarget)) setAdding(false); };
-  const keyDown = (e) => { if (e.key === "Escape") { e.stopPropagation(); setTyped(""); setAdding(false); } };
+  useEffect(() => {
+    if (state.focusPerson) { state.focusPerson = false; show(); }
+  });
+  const on = people(card);
 
-  return html`<form class="act-people" onSubmit=${add}>
+  return html`<div class="act-people">
     ${on.map((id) => {
       const who = personOf(board, id);
       return html`<span key=${id} class="act-person"><${Who} person=${who} mine=${isMe(board, id)} agent=${isAgent(board, id)} named /><button
         type="button" class="act-remove" aria-label=${t.removePerson(personName(who))} title=${t.removePerson(personName(who))}
         onClick=${() => act(board, card.id, "unassign", { people: [id] })}>×</button></span>`;
     })}
-    ${adding
-      ? html`<span class="act-new"><input ref=${person} class="act-input" name="person" type="text" placeholder=${t.addPerson} aria-label=${t.addPerson}
-          value=${typed} autocomplete="off" onInput=${(e) => setTyped(e.target.value)} onBlur=${leave} onKeyDown=${keyDown} /><button
-          type="submit" class="act-button act-ok" disabled=${!typed.trim()} aria-label=${t.assignTyped} title=${t.assignTyped}><${Icon} name="ok" /></button></span>
-        ${offered.length > 0 && html`<span class="act-offer" role="group" aria-label=${t.knownPeople}>${offered.map((p) => html`<button
-          key=${p.id} type="button" class="act-person act-pick-person" title=${t.assignPerson(personName(p))}
-          onMouseDown=${(e) => e.preventDefault()} onClick=${() => assign([...before, p.id])}><${Who} person=${p} mine=${isMe(board, p.id)} agent=${isAgent(board, p.id)} named /></button>`)}</span>`}`
-      : html`<button type="button" class="act-button act-add" aria-label=${t.addPerson} title=${t.addPerson} onClick=${() => setAdding(true)}>+</button>`}
+    <button ref=${plus} type="button" class=${cls("act-button act-add", open && "is-open")} aria-label=${t.addPerson} title=${t.addPerson}
+      aria-haspopup="dialog" aria-expanded=${String(open)} onClick=${() => (open ? setOpen(false) : show())}>+</button>
+    ${open && html`<${PeoplePicker} board=${board} card=${card} left=${left} plus=${plus} onClose=${() => setOpen(false)} />`}
+  </div>`;
+}
+
+// PeoplePicker is the list "+" opens: a search on top, below it the people
+// the board knows, those on the card first and ticked. A click, or the
+// arrow keys and Enter, puts a person on the card or takes them off, and
+// the list stays open for the next. Typing searches the list; when nobody
+// fits, it offers what was typed as a new person, and Enter alone takes
+// it too, also the beginning of a name, like the command. Escape or a
+// click elsewhere closes it.
+function PeoplePicker({ board, card, left, plus, onClose }) {
+  const box = useRef(null);
+  const search = useRef(null);
+  const list = useRef(null);
+  const [typed, setTyped] = useState("");
+  const [active, setActive] = useState(-1);
+  useEffect(() => { search.current?.focus(); }, []);
+  useEffect(() => { list.current?.children[active]?.scrollIntoView({ block: "nearest" }); }, [active]);
+  useEffect(() => {
+    const away = (e) => { if (!box.current?.contains(e.target) && !plus.current?.contains(e.target)) onClose(); };
+    document.addEventListener("pointerdown", away, true);
+    return () => document.removeEventListener("pointerdown", away, true);
+  }, []);
+
+  const on = people(card);
+  // Those on the card first, as they were when the list opened: a click
+  // does not move a line away from under the pointer.
+  const [first] = useState(() => [...on, ...board.people.map((p) => p.id).filter((id) => !on.includes(id))]);
+  const order = [...first, ...on.filter((id) => !first.includes(id))];
+  const key = typed.trim();
+  const known = order.map((id) => personOf(board, id));
+  const found = known.filter((p) => fits(p, key));
+  const options = found.length || !key ? found.map((p) => ({ person: p })) : [{ name: key }];
+  const chosen = options[active];
+  const id = "person-list-" + state.data.boards.indexOf(board);
+
+  const pick = (o) => {
+    const name = o.person ? o.person.id : o.name;
+    const taken = on.includes(name);
+    act(board, card.id, taken ? "unassign" : "assign", taken ? { people: [name] } : { people: [name], add: true });
+    setTyped("");
+    setActive(-1);
+    search.current?.focus();
+  };
+  const submit = (e) => {
+    e.preventDefault();
+    if (chosen) pick(chosen);
+    else if (key) pick({ name: key });
+  };
+  const input = (e) => {
+    setTyped(e.target.value);
+    // What is typed picks the first that fits; with nothing typed, nobody.
+    setActive(e.target.value.trim() ? 0 : -1);
+  };
+  const keyDown = (e) => {
+    const n = options.length;
+    if (e.key === "ArrowDown" && n) { e.preventDefault(); setActive((i) => Math.min(i + 1, n - 1)); }
+    if (e.key === "ArrowUp" && n) { e.preventDefault(); setActive((i) => Math.max(i - 1, 0)); }
+    if (e.key === "Escape") { e.stopPropagation(); onClose(); plus.current?.focus(); }
+    if (e.key === "Tab") onClose();
+  };
+  const option = (o, i) => {
+    const ticked = !!o.person && on.includes(o.person.id);
+    return html`<li key=${o.person ? o.person.id : "new"} id=${id + "-" + i} role="option" aria-selected=${String(ticked)}
+      class=${cls("act-option", i === active && "is-active", ticked && "is-on")}
+      onMouseDown=${(e) => e.preventDefault()} onMouseMove=${() => i !== active && setActive(i)} onClick=${() => pick(o)}>
+      <span class="act-tick" aria-hidden="true">${ticked && html`<${Icon} name="ok" />`}</span>
+      ${o.person
+        ? html`<${Who} person=${o.person} mine=${isMe(board, o.person.id)} agent=${isAgent(board, o.person.id)} named />${o.person.name && html`<span class="act-option-id">${o.person.id}</span>`}`
+        : html`<span class="act-option-new">${t.assignNew(o.name)}</span>`}
+    </li>`;
+  };
+
+  return html`<form ref=${box} class="menu-panel act-picker" style=${{ left: left + "px" }} role="dialog" aria-label=${t.addPerson} onSubmit=${submit}>
+    <input ref=${search} class="act-input act-search" type="text" placeholder=${t.findPerson} aria-label=${t.findPerson}
+      value=${typed} autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls=${id} aria-expanded="true"
+      aria-activedescendant=${chosen ? id + "-" + active : undefined} onInput=${input} onKeyDown=${keyDown} />
+    ${options.length > 0
+      ? html`<ul ref=${list} id=${id} class="act-list" role="listbox" aria-multiselectable="true" aria-label=${t.knownPeople}>${options.map(option)}</ul>`
+      : html`<p class="act-empty">${t.nobodyKnown}</p>`}
   </form>`;
 }
 
 // fits says whether a person fits what was typed: the beginning of the
-// short name or address, of the name in Git, or of a word of it, ignoring
-// case and accents, as kard looks for a person on the command line.
+// short name or address, of the name in Git, or of a word of either, so
+// "bot" finds alpha-bot and "terbeek" laura.terbeek@…, ignoring case and
+// accents. Picking from the list sends the whole id, so it may find more
+// than kard would from the beginning alone.
 function fits(person, typed) {
   const key = fold(typed);
   if (!key) return true;
-  if (fold(person.id).startsWith(key)) return true;
-  const name = fold(person.name || "");
-  return name.startsWith(key) || name.split(/[\s.-]+/).some((w) => w.startsWith(key));
+  const words = (s) => [s, ...s.split(/[\s._@+-]+/)];
+  return [...words(fold(person.id)), ...words(fold(person.name || ""))].some((w) => w && w.startsWith(key));
 }
 const fold = (s) => s.trim().toLowerCase().replace(/ß/g, "ss").normalize("NFD").replace(/\p{M}/gu, "");
